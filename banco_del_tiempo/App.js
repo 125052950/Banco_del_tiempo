@@ -5,6 +5,7 @@ import AdminConsultarReportesScreen from './screens/AdminConsultarReportesScreen
 import AdminDashboardScreen from './screens/AdminDashboardScreen';
 import AdminGenerarReporteScreen from './screens/AdminGenerarReporteScreen';
 import AdminGraficasScreen from './screens/AdminGraficasScreen';
+import AdminHabilidadesScreen from './screens/AdminHabilidadesScreen';
 import AdminLoginScreen from './screens/AdminLoginScreen';
 import AdminNormasEstatusScreen from './screens/AdminNormasEstatusScreen';
 import AdminUsuariosScreen from './screens/AdminUsuariosScreen';
@@ -19,6 +20,7 @@ import PublicarServicioScreen from './screens/PublicarServicioScreen';
 import RegistroScreen from './screens/RegistroScreen';
 import ResenasFeedbackScreen from './screens/ResenasFeedbackScreen';
 import SolicitarClaseScreen from './screens/SolicitarClaseScreen';
+import HabilidadesScreen from './screens/HabilidadesScreen';
 
 // 2. ZONA MAIN (Componentes ó Screens)
 export default function App() {
@@ -35,6 +37,8 @@ export default function App() {
     return <AdminGenerarReporteScreen />;
   case 'adminGraficas':
     return <AdminGraficasScreen />;
+  case 'adminHabilidades':
+    return <AdminHabilidadesScreen />;
   case 'adminLogin':
     return <AdminLoginScreen />;
   case 'adminNormasEstatus':
@@ -63,6 +67,8 @@ export default function App() {
     return <ResenasFeedbackScreen />;
   case 'solicitarClase':
     return <SolicitarClaseScreen />;
+  case 'habilidades':
+    return <HabilidadesScreen />; 
   case 'menu':
   default:
     return (
@@ -88,6 +94,8 @@ export default function App() {
         <Button title='Registro' onPress={() => setScreen('registro')} />
         <Button title='Reseñas Feedback' onPress={() => setScreen('resenasFeedback')} />
         <Button title='Solicitar Clase' onPress={() => setScreen('solicitarClase')} />
+        <Button title='Habilidades' onPress={() => setScreen('habilidades')} />
+        <Button title='Admin Habilidades' onPress={() => setScreen('adminHabilidades')} />
       </ScrollView>
     );
 }
