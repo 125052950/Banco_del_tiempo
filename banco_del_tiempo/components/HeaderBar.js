@@ -1,7 +1,23 @@
 import React from 'react';
 import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { useAppNavigation } from '../navigation/NavigationContext';
 
-export default function HeaderBar({ title = 'BANCO DE TIEMPO Y TALENTO', subtitle, showBack = false, onBackPress }) {
+export default function HeaderBar({
+  title = 'BANCO DE TIEMPO Y TALENTO',
+  subtitle,
+  showBack = false,
+  onBackPress,
+}) {
+  const { goBack, canGoBack } = useAppNavigation();
+
+  const handleBack = () => {
+    if (onBackPress) {
+      onBackPress();
+    } else if (canGoBack) {
+      goBack();
+    }
+  };
+
   return (
     <View style={styles.container}>
       <View style={styles.statusBarMock}>
@@ -13,7 +29,7 @@ export default function HeaderBar({ title = 'BANCO DE TIEMPO Y TALENTO', subtitl
 
       <View style={styles.headerContent}>
         {showBack ? (
-          <TouchableOpacity style={styles.backButton} onPress={onBackPress} activeOpacity={0.7}>
+          <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.7}>
             <Text style={styles.backArrow}>←</Text>
           </TouchableOpacity>
         ) : (
