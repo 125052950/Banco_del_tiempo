@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, Pressable, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function PrimaryButton({
   title,
@@ -15,7 +16,7 @@ export default function PrimaryButton({
   const isDanger = variant === 'danger';
 
   return (
-    <TouchableOpacity
+    <Pressable
       style={[
         styles.button,
         isPrimary && styles.primaryBtn,
@@ -25,7 +26,6 @@ export default function PrimaryButton({
         style,
       ]}
       onPress={onPress}
-      activeOpacity={0.8}
     >
       <View style={styles.contentRow}>
         <Text
@@ -40,9 +40,9 @@ export default function PrimaryButton({
         >
           {title}
         </Text>
-        {icon ? <Text style={styles.icon}>{icon}</Text> : null}
+        {icon ? <Ionicons name={icon} size={14} color={isPrimary || isDanger ? '#FFFFFF' : '#4338CA'} style={styles.icon} /> : null}
       </View>
-    </TouchableOpacity>
+    </Pressable>
   );
 }
 
@@ -102,4 +102,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: '#FFFFFF',
   },
-});
+});

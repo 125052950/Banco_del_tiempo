@@ -1,76 +1,94 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
+  ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import FilterPills from '../components/FilterPills';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import { obtenerIndicadores } from '../services/adminService';
+import { router, useFocusEffect } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function AdminDashboardScreen() {
+  const { cerrarSesion } = useSesion();
   const timeFilters = ['Hoy', 'Esta Semana', 'Este Mes', 'Último año'];
+  const [periodo, setPeriodo] = useState('Este Mes');
+  const [ind, setInd] = useState(null);
+
+  // RNF-04: la información se consulta cada vez que se abre o cambia el periodo
+  useFocusEffect(
+    useCallback(() => {
+      obtenerIndicadores(periodo).then(setInd);
+    }, [periodo])
+  );
+
+  // Mientras se consulta la base de datos se muestra el indicador de carga
+  if (!ind) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color="#4338CA" />
+      </SafeAreaView>
+    );
+  }
+
 
   const kpis = [
-    { value: '1,280', label: 'Comunidad', sub: '1,280 miembros activos', icon: '👥' },
-    { value: '1,480', label: 'Horas Donadas', sub: 'Horas validadas', icon: '⏳' },
-    { value: '3,261', label: 'Reseñas', sub: 'Feedback publicado', icon: '💬' },
-    { value: '148', label: 'Habilidades', sub: 'Cursos y servicios', icon: '✨' },
+    { value: String(ind.activos), label: 'Comunidad', sub: `${ind.nuevos} registros en el periodo`, icon: 'people' },
+    { value: String(ind.horas), label: 'Horas Donadas', sub: 'Intercambios completados', icon: 'hourglass-outline' },
+    { value: String(ind.resenas), label: 'Reseñas', sub: 'Feedback del periodo', icon: 'chatbubbles-outline' },
+    { value: String(ind.pendientes), label: 'Solicitudes', sub: 'Pendientes de respuesta', icon: 'mail-outline' },
   ];
 
   const controlCenters = [
-    { title: 'Gestión de Categorías', subtitle: '8 categorías registradas', icon: '📁' },
-    { title: 'Administración de Usuarios', subtitle: '1,280 miembros en el sistema', icon: '👥' },
-    { title: 'Gráficas y Estadísticas', subtitle: 'Tendencias del intercambio por categoría', icon: '📊' },
-    { title: 'Reportes y Auditoría', subtitle: 'Generación de reportes y auditoría', icon: '📄' },
+    { title: 'Gestión de Categorías', subtitle: `${ind.categorias} categorías registradas`, icon: 'folder-outline', destino: '/categorias' },
+    { title: 'Administración de Usuarios', subtitle: `${ind.totalUsuarios} miembros en el sistema`, icon: 'people-outline', destino: '/usuarios' },
+    { title: 'Gráficas y Estadísticas', subtitle: 'Tendencias del intercambio por categoría', icon: 'bar-chart-outline', destino: '/graficas' },
+    { title: 'Reportes y Auditoría', subtitle: 'Generación de reportes y auditoría', icon: 'document-text-outline', destino: '/reportes' },
+    { title: 'Validación de Habilidades', subtitle: `${ind.habilidades} habilidades registradas`, icon: 'sparkles-outline', destino: '/admin-habilidades' },
+    { title: 'Normas y Estatus', subtitle: 'Normas de la comunidad y reportes', icon: 'scale-outline', destino: '/admin-normas' },
   ];
 
-  const recentActivity = [
-    {
-      title: 'Nuevo usuario registrado',
-      subtitle: 'Ing. en Software • Hace 3 min',
-      icon: '👤',
-    },
-    {
-      title: 'Validación de créditos',
-      subtitle: 'Roberto aprobó 2 horas y concedió crédito • Hace 8 min',
-      icon: '✅',
-    },
-  ];
+  const recentActivity = ind.actividad.map((a) => ({ title: a.titulo, subtitle: a.detalle, icon: a.icono }));
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <View style={styles.statusBarMock}>
-          <Text style={styles.timeText}>11:45</Text>
-          <View style={styles.statusIcons}>
-            <Text style={styles.statusIconText}>📶 🛜 🔋</Text>
-          </View>
-        </View>
-
         <Text style={styles.superTitle}>BANCO DE TIEMPO Y TALENTO</Text>
         <Text style={styles.mainTitle}>Dashboard Administrativo</Text>
         <Text style={styles.subTitle}>Visión general del Banco de Tiempo y Talento</Text>
+        <Pressable
+          onPress={() => {
+            cerrarSesion();
+            router.replace('/login');
+          }}
+        >
+
+          <Text style={styles.subTitle}><Ionicons name="log-out-outline" size={14} /> Cerrar Sesión</Text>
+        </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <FilterPills options={timeFilters} selected="Este Mes" />
+        <FilterPills options={timeFilters} selected={periodo} onSelect={setPeriodo} />
 
         <View style={styles.heroCard}>
           <Text style={styles.heroPre}>CAPITAL SOCIAL CIRCULANTE</Text>
           <Text style={styles.heroMain}>
-            3,450.0 <Text style={styles.heroMainUnit}>Horas</Text>
+            {ind.circulante.toFixed(1)} <Text style={styles.heroMainUnit}>Horas</Text>
           </Text>
           <View style={styles.heroDivider} />
           <View style={styles.heroSubRow}>
             <View style={styles.heroSubCol}>
-              <Text style={styles.heroSubVal}>42</Text>
+              <Text style={styles.heroSubVal}>{ind.servicios}</Text>
               <Text style={styles.heroSubLab}>servicios activos</Text>
             </View>
             <View style={styles.heroSubCol}>
-              <Text style={styles.heroSubVal}>98.4%</Text>
+              <Text style={styles.heroSubVal}>{ind.tasa}%</Text>
               <Text style={styles.heroSubLab}>éxito (Tasa de validación)</Text>
             </View>
           </View>
@@ -80,7 +98,7 @@ export default function AdminDashboardScreen() {
         <View style={styles.kpiGrid}>
           {kpis.map((kpi, idx) => (
             <View key={idx} style={styles.kpiCard}>
-              <Text style={styles.kpiIcon}>{kpi.icon}</Text>
+              <Ionicons name={kpi.icon} size={14} color="#4338CA" style={styles.kpiIcon} />
               <Text style={styles.kpiValue}>{kpi.value}</Text>
               <Text style={styles.kpiLabel}>{kpi.label}</Text>
               <Text style={styles.kpiSub}>{kpi.sub}</Text>
@@ -91,10 +109,10 @@ export default function AdminDashboardScreen() {
         <Text style={styles.sectionHeader}>CENTROS DE CONTROL</Text>
         <View style={styles.controlCenterGroup}>
           {controlCenters.map((item, idx) => (
-            <TouchableOpacity key={idx} style={styles.controlRow} activeOpacity={0.7}>
+            <Pressable key={idx} style={styles.controlRow} onPress={() => router.push(item.destino)}>
               <View style={styles.controlLeft}>
                 <View style={styles.controlIconCircle}>
-                  <Text style={styles.controlIcon}>{item.icon}</Text>
+                  <Ionicons name={item.icon} size={15} color="#4338CA" />
                 </View>
                 <View>
                   <Text style={styles.controlTitle}>{item.title}</Text>
@@ -102,27 +120,31 @@ export default function AdminDashboardScreen() {
                 </View>
               </View>
               <Text style={styles.controlChevron}>›</Text>
-            </TouchableOpacity>
+            </Pressable>
           ))}
         </View>
 
         <Text style={styles.sectionHeader}>ACTIVIDAD EN TIEMPO REAL</Text>
         <View style={styles.activityGroup}>
-          {recentActivity.map((act, idx) => (
-            <View key={idx} style={styles.activityRow}>
-              <View style={styles.activityIconCircle}>
-                <Text style={styles.activityIcon}>{act.icon}</Text>
+          <FlatList
+            data={recentActivity}
+            keyExtractor={(act, idx) => String(idx)}
+            scrollEnabled={false}
+            renderItem={({ item: act, index: idx }) => (
+              <View key={idx} style={styles.activityRow}>
+                <View style={styles.activityIconCircle}>
+                  <Ionicons name={act.icon} size={14} color="#4338CA" />
+                </View>
+                <View style={styles.activityTextCol}>
+                  <Text style={styles.activityTitle}>{act.title}</Text>
+                  <Text style={styles.activitySubtitle}>{act.subtitle}</Text>
+                </View>
               </View>
-              <View style={styles.activityTextCol}>
-                <Text style={styles.activityTitle}>{act.title}</Text>
-                <Text style={styles.activitySubtitle}>{act.subtitle}</Text>
-              </View>
-            </View>
-          ))}
+            )}
+          />
         </View>
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="dashboard" />
     </SafeAreaView>
   );
 }
@@ -138,24 +160,6 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
     borderBottomWidth: 1,
     borderBottomColor: '#F3F4F6',
-  },
-  statusBarMock: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6,
-  },
-  timeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#111827',
-  },
-  statusIcons: {
-    flexDirection: 'row',
-  },
-  statusIconText: {
-    fontSize: 10,
-    letterSpacing: 2,
   },
   superTitle: {
     fontSize: 10,

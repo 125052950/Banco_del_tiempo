@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,82 +6,33 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
   Modal,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import FilterPills from '../components/FilterPills';
 import PrimaryButton from '../components/PrimaryButton';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import {
+  listarCategoriasActivas,
+  listarTodasHabilidades,
+  guardarHabilidadAdmin,
+  cambiarEstadoHabilidad,
+  eliminarHabilidad,
+} from '../services/catalogoService';
+import ConfirmarModal from '../components/ConfirmarModal';
 
-const CATEGORIES = [
-  'Software',
-  'Idiomas',
-  'Diseño UX/UI',
-  'Biología & Ciencias',
-  'Mecatrónica',
-  'Música & Arte',
-];
 
 const LEVELS = ['Básico', 'Intermedio', 'Avanzado', 'Experto'];
 
 const STATUS_OPTIONS = ['Pendiente', 'Aprobada', 'Rechazada'];
 
-const INITIAL_ADMIN_SKILLS = [
-  {
-    id: '1',
-    name: 'Inglés Técnico para Entrevistas',
-    category: 'Idiomas',
-    level: 'Avanzado',
-    modality: 'En línea',
-    ownerName: 'Roberto Terán Cano',
-    ownerCareer: 'Ing. en Software',
-    experience: 'Práctica conversacional enfocada en vocabulario de ingeniería y presentaciones.',
-    status: 'Pendiente',
-    adminNote: '',
-  },
-  {
-    id: '2',
-    name: 'Fundamentos de Python y Pandas',
-    category: 'Software',
-    level: 'Experto',
-    modality: 'Híbrida',
-    ownerName: 'Jimena Torres',
-    ownerCareer: 'Ing. Tecnologías de la Información',
-    experience: 'Limpieza de datos, análisis exploratorio y automatización de reportes.',
-    status: 'Aprobada',
-    adminNote: 'Verificada con portafolio académico.',
-  },
-  {
-    id: '3',
-    name: 'Diseño de Circuitos con Arduino',
-    category: 'Mecatrónica',
-    level: 'Intermedio',
-    modality: 'Presencial',
-    ownerName: 'Carlos Méndez',
-    ownerCareer: 'Ing. Mecatrónica',
-    experience: 'Sensores básicos, actuadores y programación en C++ para prototipos.',
-    status: 'Pendiente',
-    adminNote: '',
-  },
-  {
-    id: '4',
-    name: 'Edición Rápida sin Herramientas',
-    category: 'Diseño UX/UI',
-    level: 'Básico',
-    modality: 'En línea',
-    ownerName: 'Bernardo Sánchez',
-    ownerCareer: 'Diseñador Gráfico',
-    experience: 'Descripción incompleta sin temario ni evidencia de proyectos.',
-    status: 'Rechazada',
-    adminNote: 'Falta detallar temario y ejemplos previos.',
-  },
-];
-
 const FILTER_TABS = ['Todas', 'Pendientes', 'Aprobadas', 'Rechazadas'];
 
 export default function AdminHabilidadesScreen() {
-  const [skills, setSkills] = useState(INITIAL_ADMIN_SKILLS);
+  const [skills, setSkills] = useState([]);
+  const [CATEGORIES, setCategories] = useState([]);
   const [selectedFilter, setSelectedFilter] = useState('Todas');
   const [searchQuery, setSearchQuery] = useState('');
   const [feedbackMsg, setFeedbackMsg] = useState('');
@@ -91,19 +42,27 @@ export default function AdminHabilidadesScreen() {
   const [name, setName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [ownerCareer, setOwnerCareer] = useState('');
-  const [category, setCategory] = useState(CATEGORIES[0]);
+  const [category, setCategory] = useState('');
   const [level, setLevel] = useState('Intermedio');
   const [status, setStatus] = useState('Aprobada');
   const [experience, setExperience] = useState('');
   const [adminNote, setAdminNote] = useState('');
   const [formError, setFormError] = useState('');
+  const [porEliminar, setPorEliminar] = useState(null);
+
+  const cargar = async () => setSkills(await listarTodasHabilidades());
+
+  useEffect(() => {
+    cargar();
+    listarCategoriasActivas().then((lista) => setCategories(lista.map((c) => c.nombre)));
+  }, []);
 
   const resetForm = () => {
     setEditingId(null);
     setName('');
     setOwnerName('');
     setOwnerCareer('');
-    setCategory(CATEGORIES[0]);
+    setCategory(CATEGORIES[0] || '');
     setLevel('Intermedio');
     setStatus('Aprobada');
     setExperience('');
@@ -130,7 +89,7 @@ export default function AdminHabilidadesScreen() {
     setModalVisible(true);
   };
 
-  const handleSaveSkill = () => {
+  const handleSaveSkill = async () => {
     const trimmedName = name.trim();
     const trimmedOwner = ownerName.trim();
     const trimmedExp = experience.trim();
@@ -148,74 +107,49 @@ export default function AdminHabilidadesScreen() {
       return;
     }
 
-    if (editingId) {
-      setSkills((prev) =>
-        prev.map((item) =>
-          item.id === editingId
-            ? {
-                ...item,
-                name: trimmedName,
-                ownerName: trimmedOwner,
-                ownerCareer: ownerCareer.trim() || 'Miembro de la comunidad',
-                category,
-                level,
-                status,
-                experience: trimmedExp,
-                adminNote: adminNote.trim(),
-              }
-            : item
-        )
+    try {
+      await guardarHabilidadAdmin(
+        editingId, trimmedName, trimmedOwner, category, level, status, trimmedExp, adminNote.trim()
       );
-      setFeedbackMsg(`Habilidad "${trimmedName}" actualizada correctamente.`);
-    } else {
-      const newSkill = {
-        id: String(Date.now()),
-        name: trimmedName,
-        category,
-        level,
-        modality: 'En línea',
-        ownerName: trimmedOwner,
-        ownerCareer: ownerCareer.trim() || 'Miembro de la comunidad',
-        experience: trimmedExp,
-        status,
-        adminNote: adminNote.trim(),
-      };
-      setSkills((prev) => [newSkill, ...prev]);
-      setFeedbackMsg(`Habilidad "${trimmedName}" agregada al catálogo.`);
+    } catch (error) {
+      setFormError(error.message);
+      return;
     }
+    setFeedbackMsg(`Habilidad "${trimmedName}" ${editingId ? 'actualizada correctamente' : 'agregada al catálogo'}.`);
+    cargar();
 
     setModalVisible(false);
     resetForm();
   };
 
-  const handleUpdateStatus = (id, newStatus) => {
-    setSkills((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              status: newStatus,
-              adminNote:
-                newStatus === 'Aprobada'
-                  ? item.adminNote || 'Validada por administración.'
-                  : newStatus === 'Rechazada'
-                    ? item.adminNote || 'Requiere mayor detalle o evidencia.'
-                    : item.adminNote,
-            }
-          : item
-      )
-    );
+  const handleUpdateStatus = async (id, newStatus) => {
+    const item = skills.find((s) => s.id === id);
+    const nota =
+      newStatus === 'Aprobada'
+        ? item.adminNote || 'Validada por administración.'
+        : item.adminNote || 'Requiere mayor detalle o evidencia.';
+    await cambiarEstadoHabilidad(id, newStatus, nota);
     setFeedbackMsg(
       newStatus === 'Aprobada'
         ? 'Habilidad aprobada y habilitada para publicación.'
         : 'Habilidad marcada como rechazada / observada.'
     );
+    cargar();
   };
 
-  const handleDeleteSkill = (id) => {
-    setSkills((prev) => prev.filter((item) => item.id !== id));
-    setFeedbackMsg('Habilidad eliminada del registro.');
+  // Se llama desde el modal de confirmación
+  const handleDeleteSkill = async () => {
+    const id = porEliminar.id;
+    setPorEliminar(null);
+    try {
+      await eliminarHabilidad(id);
+      setFeedbackMsg('Habilidad eliminada del registro.');
+    } catch (error) {
+      setFeedbackMsg(error.message);
+    }
+    cargar();
   };
+
 
   const totalCount = skills.length;
   const pendingCount = skills.filter((s) => s.status === 'Pendiente').length;
@@ -253,7 +187,7 @@ export default function AdminHabilidadesScreen() {
       <HeaderBar
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Gestión de Habilidades"
-        showBack={false}
+        showBack={true}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -263,19 +197,19 @@ export default function AdminHabilidadesScreen() {
 
         <View style={styles.summaryBanner}>
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>✨</Text>
+            <Ionicons name="sparkles-outline" size={13} color="#4338CA" />
             <Text style={styles.summaryValue}>{totalCount}</Text>
             <Text style={styles.summaryLabel}>Total Habilidades</Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>⏳</Text>
+            <Ionicons name="hourglass-outline" size={13} color="#4338CA" />
             <Text style={styles.summaryValue}>{pendingCount}</Text>
             <Text style={styles.summaryLabel}>Por Validar</Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>✅</Text>
+            <Ionicons name="checkmark-circle-outline" size={13} color="#4338CA" />
             <Text style={styles.summaryValue}>{approvedCount}</Text>
             <Text style={styles.summaryLabel}>Aprobadas</Text>
           </View>
@@ -284,15 +218,15 @@ export default function AdminHabilidadesScreen() {
         {feedbackMsg ? (
           <View style={styles.feedbackBanner}>
             <Text style={styles.feedbackText}>{feedbackMsg}</Text>
-            <TouchableOpacity onPress={() => setFeedbackMsg('')} activeOpacity={0.7}>
-              <Text style={styles.feedbackClose}>✕</Text>
-            </TouchableOpacity>
+            <Pressable onPress={() => setFeedbackMsg('')}>
+              <Ionicons name="close" size={12} color="#3730A3" />
+            </Pressable>
           </View>
         ) : null}
 
         <View style={styles.searchRow}>
           <View style={styles.searchBar}>
-            <Text style={styles.searchIcon}>🔍</Text>
+            <Ionicons name="search" size={13} color="#4338CA" />
             <TextInput
               style={styles.searchInput}
               value={searchQuery}
@@ -301,9 +235,9 @@ export default function AdminHabilidadesScreen() {
               placeholderTextColor="#9CA3AF"
             />
           </View>
-          <TouchableOpacity style={styles.newSkillBtn} onPress={openCreateModal} activeOpacity={0.8}>
+          <Pressable style={styles.newSkillBtn} onPress={openCreateModal}>
             <Text style={styles.newSkillBtnText}>+ Nueva</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <FilterPills
@@ -314,103 +248,112 @@ export default function AdminHabilidadesScreen() {
 
         {filteredSkills.length === 0 ? (
           <View style={styles.emptyBox}>
-            <Text style={styles.emptyIcon}>📁</Text>
+            <Ionicons name="folder-outline" size={24} color="#4338CA" />
             <Text style={styles.emptyTitle}>Sin resultados</Text>
             <Text style={styles.emptyDesc}>
               No hay habilidades registradas que coincidan con el filtro o búsqueda actual.
             </Text>
           </View>
         ) : (
-          filteredSkills.map((item) => {
-            const badgeStyle = getStatusBadge(item.status);
-            return (
-              <View
-                key={item.id}
-                style={[
-                  styles.skillCard,
-                  item.status === 'Rechazada' && styles.skillCardRejected,
-                ]}
-              >
-                <View style={styles.cardHeader}>
-                  <View style={styles.ownerRow}>
-                    <View style={styles.avatarCircle}>
-                      <Text style={styles.avatarIcon}>👤</Text>
+          <FlatList
+            data={filteredSkills}
+            keyExtractor={(item) => item.id.toString()}
+            scrollEnabled={false}
+            renderItem={({ item: item }) => {
+              const badgeStyle = getStatusBadge(item.status);
+              return (
+                <View
+                  key={item.id}
+                  style={[
+                    styles.skillCard,
+                    item.status === 'Rechazada' && styles.skillCardRejected,
+                  ]}
+                >
+                  <View style={styles.cardHeader}>
+                    <View style={styles.ownerRow}>
+                      <View style={styles.avatarCircle}>
+                        <Ionicons name="person" size={15} color="#4338CA" />
+                      </View>
+                      <View style={styles.ownerTextCol}>
+                        <Text style={styles.ownerName}>{item.ownerName}</Text>
+                        <Text style={styles.ownerCareer}>{item.ownerCareer}</Text>
+                      </View>
                     </View>
-                    <View style={styles.ownerTextCol}>
-                      <Text style={styles.ownerName}>{item.ownerName}</Text>
-                      <Text style={styles.ownerCareer}>{item.ownerCareer}</Text>
+                    <View style={[styles.statusBadge, badgeStyle.pill]}>
+                      <Text style={[styles.statusBadgeText, badgeStyle.text]}>
+                        {item.status}
+                      </Text>
                     </View>
                   </View>
-                  <View style={[styles.statusBadge, badgeStyle.pill]}>
-                    <Text style={[styles.statusBadgeText, badgeStyle.text]}>
-                      {item.status}
-                    </Text>
-                  </View>
-                </View>
 
-                <Text style={styles.skillTitle}>{item.name}</Text>
+                  <Text style={styles.skillTitle}>{item.name}</Text>
 
-                <View style={styles.tagsRow}>
-                  <View style={styles.categoryPill}>
-                    <Text style={styles.categoryPillText}>📁 {item.category}</Text>
+                  <View style={styles.tagsRow}>
+                    <View style={styles.categoryPill}>
+                      <Text style={styles.categoryPillText}><Ionicons name="folder-outline" size={11} /> {item.category}</Text>
+                    </View>
+                    <View style={styles.levelPill}>
+                      <Text style={styles.levelPillText}><Ionicons name="school-outline" size={11} /> {item.level}</Text>
+                    </View>
+                    <View style={styles.levelPill}>
+                      <Text style={styles.levelPillText}><Ionicons name="location-outline" size={11} /> {item.modality}</Text>
+                    </View>
                   </View>
-                  <View style={styles.levelPill}>
-                    <Text style={styles.levelPillText}>🎯 {item.level}</Text>
-                  </View>
-                  <View style={styles.levelPill}>
-                    <Text style={styles.levelPillText}>📍 {item.modality}</Text>
-                  </View>
-                </View>
 
-                <View style={styles.descBox}>
-                  <Text style={styles.descText}>{item.experience}</Text>
-                  {item.adminNote ? (
-                    <Text style={styles.adminNoteText}>Nota admin: {item.adminNote}</Text>
-                  ) : null}
-                </View>
+                  <View style={styles.descBox}>
+                    <Text style={styles.descText}>{item.experience}</Text>
+                    {item.adminNote ? (
+                      <Text style={styles.adminNoteText}>Nota admin: {item.adminNote}</Text>
+                    ) : null}
+                  </View>
 
-                <View style={styles.actionsRow}>
-                  {item.status !== 'Aprobada' ? (
-                    <TouchableOpacity
-                      style={styles.approveBtn}
-                      onPress={() => handleUpdateStatus(item.id, 'Aprobada')}
-                      activeOpacity={0.8}
+                  <View style={styles.actionsRow}>
+                    {item.status !== 'Aprobada' ? (
+                      <Pressable
+                        style={styles.approveBtn}
+                        onPress={() => handleUpdateStatus(item.id, 'Aprobada')}
+                      >
+                        <Text style={styles.approveBtnText}>Aprobar</Text>
+                      </Pressable>
+                    ) : null}
+
+                    {item.status !== 'Rechazada' ? (
+                      <Pressable
+                        style={styles.rejectBtn}
+                        onPress={() => handleUpdateStatus(item.id, 'Rechazada')}
+                      >
+                        <Text style={styles.rejectBtnText}>Rechazar</Text>
+                      </Pressable>
+                    ) : null}
+
+                    <Pressable
+                      style={styles.editBtn}
+                      onPress={() => openEditModal(item)}
                     >
-                      <Text style={styles.approveBtnText}>Aprobar</Text>
-                    </TouchableOpacity>
-                  ) : null}
+                      <Text style={styles.editBtnText}>Editar</Text>
+                    </Pressable>
 
-                  {item.status !== 'Rechazada' ? (
-                    <TouchableOpacity
-                      style={styles.rejectBtn}
-                      onPress={() => handleUpdateStatus(item.id, 'Rechazada')}
-                      activeOpacity={0.8}
+                    <Pressable
+                      style={styles.deleteBtn}
+                      onPress={() => setPorEliminar(item)}
                     >
-                      <Text style={styles.rejectBtnText}>Rechazar</Text>
-                    </TouchableOpacity>
-                  ) : null}
-
-                  <TouchableOpacity
-                    style={styles.editBtn}
-                    onPress={() => openEditModal(item)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.editBtnText}>Editar</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.deleteBtn}
-                    onPress={() => handleDeleteSkill(item.id)}
-                    activeOpacity={0.7}
-                  >
-                    <Text style={styles.deleteBtnText}>Eliminar</Text>
-                  </TouchableOpacity>
+                      <Text style={styles.deleteBtnText}>Eliminar</Text>
+                    </Pressable>
+                  </View>
                 </View>
-              </View>
-            );
-          })
+              );
+            }}
+          />
         )}
       </ScrollView>
+
+      <ConfirmarModal
+        visible={porEliminar !== null}
+        titulo="Confirmar eliminación"
+        texto={`¿Seguro que deseas eliminar la habilidad ${porEliminar ? porEliminar.name : ''}?`}
+        onCancelar={() => setPorEliminar(null)}
+        onConfirmar={handleDeleteSkill}
+      />
 
       <Modal
         visible={modalVisible}
@@ -424,9 +367,9 @@ export default function AdminHabilidadesScreen() {
               <Text style={styles.modalTitle}>
                 {editingId ? 'Editar Habilidad' : 'Nueva Habilidad en Catálogo'}
               </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)} activeOpacity={0.7}>
-                <Text style={styles.modalClose}>✕</Text>
-              </TouchableOpacity>
+              <Pressable onPress={() => setModalVisible(false)}>
+                <Ionicons name="close" size={16} color="#6B7280" />
+              </Pressable>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false}>
@@ -475,16 +418,15 @@ export default function AdminHabilidadesScreen() {
                   {CATEGORIES.map((cat) => {
                     const active = category === cat;
                     return (
-                      <TouchableOpacity
+                      <Pressable
                         key={cat}
                         style={[styles.optionPill, active && styles.optionPillActive]}
                         onPress={() => setCategory(cat)}
-                        activeOpacity={0.7}
                       >
                         <Text style={[styles.optionPillText, active && styles.optionPillTextActive]}>
                           {cat}
                         </Text>
-                      </TouchableOpacity>
+                      </Pressable>
                     );
                   })}
                 </View>
@@ -496,16 +438,15 @@ export default function AdminHabilidadesScreen() {
                   {LEVELS.map((lvl) => {
                     const active = level === lvl;
                     return (
-                      <TouchableOpacity
+                      <Pressable
                         key={lvl}
                         style={[styles.optionPill, active && styles.optionPillActive]}
                         onPress={() => setLevel(lvl)}
-                        activeOpacity={0.7}
                       >
                         <Text style={[styles.optionPillText, active && styles.optionPillTextActive]}>
                           {lvl}
                         </Text>
-                      </TouchableOpacity>
+                      </Pressable>
                     );
                   })}
                 </View>
@@ -517,16 +458,15 @@ export default function AdminHabilidadesScreen() {
                   {STATUS_OPTIONS.map((st) => {
                     const active = status === st;
                     return (
-                      <TouchableOpacity
+                      <Pressable
                         key={st}
                         style={[styles.optionPill, active && styles.optionPillActive]}
                         onPress={() => setStatus(st)}
-                        activeOpacity={0.7}
                       >
                         <Text style={[styles.optionPillText, active && styles.optionPillTextActive]}>
                           {st}
                         </Text>
-                      </TouchableOpacity>
+                      </Pressable>
                     );
                   })}
                 </View>
@@ -563,24 +503,22 @@ export default function AdminHabilidadesScreen() {
 
               <PrimaryButton
                 title={editingId ? 'Guardar Cambios' : 'Agregar Habilidad'}
-                icon="→"
+                icon="arrow-forward"
                 variant="primary"
                 onPress={handleSaveSkill}
               />
 
-              <TouchableOpacity
+              <Pressable
                 style={styles.cancelModalBtn}
                 onPress={() => setModalVisible(false)}
-                activeOpacity={0.7}
               >
                 <Text style={styles.cancelModalBtnText}>Cancelar</Text>
-              </TouchableOpacity>
+              </Pressable>
             </ScrollView>
           </View>
         </View>
       </Modal>
 
-      <AdminBottomTabBar activeTab="categories" />
     </SafeAreaView>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,26 +6,94 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import PrimaryButton from '../components/PrimaryButton';
 import ReviewCard from '../components/ReviewCard';
-import BottomTabBar from '../components/BottomTabBar';
+import {
+  intercambiosPorCalificar,
+  calificar,
+  listarResenas,
+  enviarComentarioApp,
+  reportarUsuario,
+} from '../services/intercambioService';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function ResenasFeedbackScreen() {
+  const { usuario } = useSesion();
+  const params = useLocalSearchParams();
   const [activeTab, setActiveTab] = useState('recibidas');
   const [rating, setRating] = useState(5);
+  const [comentario, setComentario] = useState('');
+  const [porCalificar, setPorCalificar] = useState([]);
+  const [seleccionado, setSeleccionado] = useState(null);
+  const [recibidas, setRecibidas] = useState([]);
+  const [emitidas, setEmitidas] = useState([]);
+  const [comentarioApp, setComentarioApp] = useState('');
+  const [mensaje, setMensaje] = useState('');
 
-  const filterTags = ['JavaScript', 'Frameworks', 'Backend', 'Web'];
+  const cargar = async () => {
+    const pendientes = await intercambiosPorCalificar(usuario.id_usuario);
+    setPorCalificar(pendientes);
+    // El parámetro de la ruta llega como texto, por eso se convierte a número
+    setSeleccionado(pendientes.find((p) => p.id_intercambio === Number(params.idIntercambio)) || pendientes[0] || null);
+    setRecibidas(await listarResenas(usuario.id_usuario, 'recibidas'));
+    setEmitidas(await listarResenas(usuario.id_usuario, 'emitidas'));
+  };
 
-  const ratingDistribution = [
-    { stars: '5 ★', percent: '85%' },
-    { stars: '4 ★', percent: '10%' },
-    { stars: '3 ★', percent: '3%' },
-    { stars: '2 ★', percent: '1%' },
-    { stars: '1 ★', percent: '1%' },
-  ];
+  useEffect(() => {
+    cargar();
+  }, []);
+
+  // RF-10.1: promedio y distribución de las calificaciones recibidas
+  const promedio = recibidas.length
+    ? (recibidas.reduce((t, r) => t + r.puntuacion, 0) / recibidas.length).toFixed(1)
+    : '0.0';
+  const ratingDistribution = [5, 4, 3, 2, 1].map((estrellas) => {
+    const cantidad = recibidas.filter((r) => r.puntuacion === estrellas).length;
+    return {
+      stars: estrellas,
+      percent: `${recibidas.length ? Math.round((cantidad / recibidas.length) * 100) : 0}%`,
+    };
+  });
+
+  const handlePublicar = async () => {
+    if (!seleccionado) {
+      setMensaje('No tienes intercambios completados por calificar.');
+      return;
+    }
+    try {
+      setMensaje(await calificar(usuario.id_usuario, seleccionado.id_intercambio, seleccionado.id_receptor, rating, comentario));
+      setComentario('');
+      cargar();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+  const handleComentarioApp = async () => {
+    try {
+      setMensaje(await enviarComentarioApp(usuario.id_usuario, comentarioApp));
+      setComentarioApp('');
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+  const handleReportar = async (r) => {
+    try {
+      setMensaje(await reportarUsuario(usuario.id_usuario, r.id_otro, `Reseña reportada: "${r.comentario}"`));
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+
+  const lista = activeTab === 'recibidas' ? recibidas : emitidas;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -33,21 +101,27 @@ export default function ResenasFeedbackScreen() {
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Reseñas y Feedback"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.serviceCallout}>
           <View style={styles.serviceCalloutLeft}>
             <Text style={styles.serviceCalloutTitle}>
-              Servicio: Fundamentos de JavaScript
+              {seleccionado ? `Servicio: ${seleccionado.titulo}` : 'Sin intercambios por calificar'}
             </Text>
             <Text style={styles.serviceCalloutSubtitle}>
-              Con Jimena Torres (Ing. en Tecnologías de Información)
+              {seleccionado ? `Con ${seleccionado.receptor}` : 'Cuando completes un intercambio podrás calificarlo aquí.'}
             </Text>
           </View>
-          <TouchableOpacity style={styles.evaluarBtn} activeOpacity={0.8}>
-            <Text style={styles.evaluarBtnText}>Evaluar ahora</Text>
-          </TouchableOpacity>
+          {porCalificar.length > 1 ? (
+            <Pressable
+              style={styles.evaluarBtn}
+              onPress={() => setSeleccionado(porCalificar[(porCalificar.indexOf(seleccionado) + 1) % porCalificar.length])}
+            >
+              <Text style={styles.evaluarBtnText}>Siguiente ({porCalificar.length})</Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <View style={styles.cardBox}>
@@ -56,16 +130,18 @@ export default function ResenasFeedbackScreen() {
 
           <View style={styles.scoreRow}>
             <View style={styles.bigScoreBox}>
-              <Text style={styles.bigScoreText}>4.9</Text>
+              <Text style={styles.bigScoreText}>{promedio}</Text>
               <View style={styles.scoreStars}>
-                <Text style={styles.starIcon}>★ ★ ★ ★ ★</Text>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Ionicons key={n} name={n <= Math.round(promedio) ? 'star' : 'star-outline'} style={styles.starIcon} />
+                ))}
               </View>
             </View>
 
             <View style={styles.barsContainer}>
               {ratingDistribution.map((row, i) => (
                 <View key={i} style={styles.barRow}>
-                  <Text style={styles.barLabel}>{row.stars}</Text>
+                  <Text style={styles.barLabel}>{row.stars} <Ionicons name="star" color="#F59E0B" /></Text>
                   <View style={styles.barTrack}>
                     <View style={[styles.barFill, { width: row.percent }]} />
                   </View>
@@ -75,107 +151,125 @@ export default function ResenasFeedbackScreen() {
           </View>
         </View>
 
-        <View style={styles.cardBox}>
-          <Text style={styles.cardMainTitle}>Emitir Reseña</Text>
-          <Text style={styles.cardDesc}>
-            Tu opinión fortalece el Banco de Tiempo y Talento
-          </Text>
+        {mensaje ? <Text style={styles.mensaje}>{mensaje}</Text> : null}
 
-          <View style={styles.instructorMiniRow}>
-            <View style={styles.avatarCircle}>
-              <Text style={styles.avatarIcon}>👤</Text>
-            </View>
-            <View>
-              <Text style={styles.instructorName}>Jimena Torres</Text>
-              <Text style={styles.instructorClass}>Fundamentos de JavaScript • 1.5 horas</Text>
-            </View>
-          </View>
+        {seleccionado ? (
+          <View style={styles.cardBox}>
+            <Text style={styles.cardMainTitle}>Emitir Reseña</Text>
+            <Text style={styles.cardDesc}>
+              Tu opinión fortalece el Banco de Tiempo y Talento
+            </Text>
 
-          <Text style={styles.questionText}>¿Cómo calificas tu experiencia general?</Text>
-          <View style={styles.interactiveStarsRow}>
-            {[1, 2, 3, 4, 5].map((star) => (
-              <TouchableOpacity
-                key={star}
-                onPress={() => setRating(star)}
-                activeOpacity={0.7}
-              >
-                <Text style={[styles.interactiveStar, star <= rating && styles.interactiveStarFilled]}>
-                  ★
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <View style={styles.commentContainer}>
-            <View style={styles.commentHeader}>
-              <Text style={styles.commentLabel}>Comentario detallado</Text>
-              <Text style={styles.commentCounter}>20 / 300</Text>
+            <View style={styles.instructorMiniRow}>
+              <View style={styles.avatarCircle}>
+                <Ionicons name="person" size={15} color="#4338CA" />
+              </View>
+              <View>
+                <Text style={styles.instructorName}>{seleccionado.receptor}</Text>
+                <Text style={styles.instructorClass}>{seleccionado.titulo} • {seleccionado.horas} horas</Text>
+              </View>
             </View>
-            <TextInput
-              style={styles.commentInput}
-              placeholder="Explica qué tal fue tu experiencia, puntualidad y aprendizaje..."
-              placeholderTextColor="#9CA3AF"
-              multiline={true}
-              numberOfLines={3}
+
+            <Text style={styles.questionText}>¿Cómo calificas tu experiencia general?</Text>
+            <View style={styles.interactiveStarsRow}>
+              {[1, 2, 3, 4, 5].map((star) => (
+                <Pressable
+                  key={star}
+                  onPress={() => setRating(star)}
+                >
+                  <Ionicons name="star" style={[styles.interactiveStar, star <= rating && styles.interactiveStarFilled]} />
+                </Pressable>
+              ))}
+            </View>
+
+            <View style={styles.commentContainer}>
+              <View style={styles.commentHeader}>
+                <Text style={styles.commentLabel}>Comentario detallado (opcional)</Text>
+                <Text style={styles.commentCounter}>{comentario.length} / 300</Text>
+              </View>
+              <TextInput
+                style={styles.commentInput}
+                placeholder="Explica qué tal fue tu experiencia, puntualidad y aprendizaje..."
+                placeholderTextColor="#9CA3AF"
+                multiline={true}
+                numberOfLines={3}
+                maxLength={300}
+                value={comentario}
+                onChangeText={setComentario}
+              />
+            </View>
+
+            <PrimaryButton
+              title="Publicar Valoración"
+              variant="primary"
+              style={styles.publishReviewBtn}
+              onPress={handlePublicar}
             />
           </View>
+        ) : null}
 
+        <View style={styles.cardBox}>
+          <Text style={styles.cardMainTitle}>Comentarios sobre la aplicación</Text>
+          <TextInput
+            style={styles.commentInput}
+            placeholder="¿Qué mejorarías del Banco de Tiempo?"
+            placeholderTextColor="#9CA3AF"
+            multiline={true}
+            value={comentarioApp}
+            onChangeText={setComentarioApp}
+          />
           <PrimaryButton
-            title="Publicar Valoración"
+            title="Enviar comentario"
             variant="primary"
             style={styles.publishReviewBtn}
-            onPress={() => {}}
+            onPress={handleComentarioApp}
           />
         </View>
 
         <View style={styles.tabsHeader}>
-          <TouchableOpacity
+          <Pressable
             style={[styles.tabButton, activeTab === 'recibidas' && styles.tabButtonActive]}
             onPress={() => setActiveTab('recibidas')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabButtonText, activeTab === 'recibidas' && styles.tabButtonTextActive]}>
-              Recibidas (3)
+              Recibidas ({recibidas.length})
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.tabButton, activeTab === 'emitidas' && styles.tabButtonActive]}
             onPress={() => setActiveTab('emitidas')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabButtonText, activeTab === 'emitidas' && styles.tabButtonTextActive]}>
-              Emitidas (0)
+              Emitidas ({emitidas.length})
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tagScroll}>
-          {filterTags.map((tag, idx) => (
-            <View key={idx} style={styles.skillTag}>
-              <Text style={styles.skillTagText}>{tag}</Text>
+        <FlatList
+          data={lista}
+          keyExtractor={(r) => r.id_calificacion.toString()}
+          extraData={activeTab}
+          scrollEnabled={false}
+          renderItem={({ item: r }) => (
+            <View>
+              <ReviewCard
+                authorName={r.autor}
+                timeAgo={r.fecha}
+                rating={r.puntuacion}
+                courseName={r.titulo}
+                comment={r.comentario || 'Sin comentario'}
+              />
+              {activeTab === 'recibidas' ? (
+                <Pressable onPress={() => handleReportar(r)}>
+                  <Text style={styles.reportarText}>Reportar reseña</Text>
+                </Pressable>
+              ) : null}
             </View>
-          ))}
-        </ScrollView>
-
-        <ReviewCard
-          authorName="Valentina Gómez"
-          timeAgo="Hace 2 días"
-          rating={5}
-          courseName="Fundamentos de JavaScript"
-          comment="Excelente sesión de intercambio, aprendí a manipular el DOM con JavaScript y cómo conectar APIs con fetch. Muy paciente y clara con sus explicaciones."
-        />
-
-        <ReviewCard
-          authorName="Mateo Morales"
-          timeAgo="Hace 1 semana"
-          rating={5}
-          courseName="Fundamentos de JavaScript"
-          comment="Muy buena pedagogía, resolvimos dudas de estructuras de control y funciones flecha en JavaScript en tiempo récord."
+          )}
         />
       </ScrollView>
 
-      <BottomTabBar activeTab="home" />
     </SafeAreaView>
   );
 }
@@ -265,6 +359,7 @@ const styles = StyleSheet.create({
     color: '#111827',
   },
   scoreStars: {
+    flexDirection: 'row',
     marginTop: 2,
   },
   starIcon: {
@@ -414,5 +509,19 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: '600',
     color: '#4B5563',
+  },
+  mensaje: {
+    fontSize: 12,
+    color: '#4338CA',
+    fontWeight: '600',
+    textAlign: 'center',
+    marginVertical: 8,
+  },
+  reportarText: {
+    fontSize: 11,
+    color: '#DC2626',
+    fontWeight: '600',
+    textAlign: 'right',
+    marginBottom: 6,
   },
 });

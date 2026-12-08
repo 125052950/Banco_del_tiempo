@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from 'react-native';
+import { StyleSheet, View, Text, Pressable, ScrollView } from 'react-native';
 
 export default function FilterPills({ options = [], selected, onSelect }) {
   return (
@@ -11,16 +11,15 @@ export default function FilterPills({ options = [], selected, onSelect }) {
       {options.map((option, index) => {
         const isSelected = selected === option;
         return (
-          <TouchableOpacity
+          <Pressable
             key={index}
             style={[styles.pill, isSelected && styles.activePill]}
             onPress={() => onSelect && onSelect(option)}
-            activeOpacity={0.7}
           >
             <Text style={[styles.pillText, isSelected && styles.activePillText]}>
               {option}
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         );
       })}
     </ScrollView>
@@ -54,4 +53,4 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontWeight: '700',
   },
-});
+});

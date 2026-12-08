@@ -1,33 +1,40 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import WalletCard from '../components/WalletCard';
-import BottomTabBar from '../components/BottomTabBar';
+import { obtenerUsuario } from '../services/usuarioService';
+import { router, useFocusEffect } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function InicioScreen() {
+  const { usuario } = useSesion();
+  const [datos, setDatos] = useState(usuario);
+
+  // Se consulta el saldo actualizado cada vez que se abre la pantalla
+  useFocusEffect(
+    useCallback(() => {
+      obtenerUsuario(usuario.id_usuario).then(setDatos);
+    }, [])
+  );
+
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <View style={styles.header}>
-        <View style={styles.statusBarMock}>
-          <Text style={styles.timeText}>11:45</Text>
-          <View style={styles.statusIcons}>
-            <Text style={styles.statusIconText}>📶 🛜 🔋</Text>
-          </View>
-        </View>
-
         <View style={styles.userRow}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarIcon}>👤</Text>
+            <Ionicons name="person" size={18} color="#4338CA" />
           </View>
           <View>
             <Text style={styles.greetingPre}>HOLA DE NUEVO!</Text>
-            <Text style={styles.userName}>Nombre del usuario</Text>
+            <Text style={styles.userName}>{datos.nombre}</Text>
           </View>
         </View>
 
@@ -35,7 +42,7 @@ export default function InicioScreen() {
           ¿Qué te gustaría enseñar o aprender el día de hoy?
         </Text>
 
-        <WalletCard hours="5.0" equivalence="1 hr = 1 crédito" />
+        <WalletCard hours={(datos.disponibles ?? datos.creditos).toFixed(1)} equivalence="1 hr = 1 crédito" />
       </View>
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -49,9 +56,9 @@ export default function InicioScreen() {
           <Text style={styles.cardDescLight}>
             Comparte tu conocimiento con la comunidad.
           </Text>
-          <TouchableOpacity style={styles.whiteBtn} activeOpacity={0.8}>
+          <Pressable style={styles.whiteBtn} onPress={() => router.push('/publicar-servicio')}>
             <Text style={styles.whiteBtnText}>+ Crear nuevo Servicio</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={[styles.actionCard, styles.requestCard]}>
@@ -64,9 +71,9 @@ export default function InicioScreen() {
           <Text style={styles.cardDescDark}>
             Encuentra la clase ideal según tu nivel y presupuesto.
           </Text>
-          <TouchableOpacity style={styles.darkBtn} activeOpacity={0.8}>
+          <Pressable style={styles.darkBtn} onPress={() => router.push('/solicitar-clase')}>
             <Text style={styles.darkBtnText}>Solicitar servicios específicos</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={[styles.actionCard, styles.exploreCard]}>
@@ -79,13 +86,12 @@ export default function InicioScreen() {
           <Text style={styles.cardDescLight}>
             Navega por el catálogo completo de servicios disponibles ofrecidos por otros usuarios de la comunidad.
           </Text>
-          <TouchableOpacity style={styles.outlineWhiteBtn} activeOpacity={0.8}>
+          <Pressable style={styles.outlineWhiteBtn} onPress={() => router.push('/explorar')}>
             <Text style={styles.outlineWhiteBtnText}>Explorar servicios disponibles</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </ScrollView>
 
-      <BottomTabBar activeTab="home" />
     </SafeAreaView>
   );
 }
@@ -99,24 +105,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     backgroundColor: '#FFFFFF',
-  },
-  statusBarMock: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  timeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#111827',
-  },
-  statusIcons: {
-    flexDirection: 'row',
-  },
-  statusIconText: {
-    fontSize: 10,
-    letterSpacing: 2,
   },
   userRow: {
     flexDirection: 'row',

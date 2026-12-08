@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ServiceCard({
   authorName = 'Jimena Torres',
@@ -11,7 +12,7 @@ export default function ServiceCard({
   duration = '1.5 Horas',
   credits = '1.5 créditos',
   isFavorite = false,
-  buttonText = 'Solicitar →',
+  buttonText = 'Solicitar',
   onActionPress,
   onFavoritePress,
 }) {
@@ -20,24 +21,22 @@ export default function ServiceCard({
       <View style={styles.headerRow}>
         <View style={styles.authorSection}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarIcon}>👤</Text>
+            <Ionicons name="person" size={16} color="#4338CA" />
           </View>
           <View>
             <Text style={styles.authorName}>{authorName}</Text>
             <Text style={styles.authorRole}>{authorRole}</Text>
             <View style={styles.ratingRow}>
-              <Text style={styles.starIcon}>★</Text>
+              <Ionicons name="star" size={11} color="#F59E0B" />
               <Text style={styles.ratingText}>{rating}</Text>
               <Text style={styles.reviewsText}>({reviewsCount})</Text>
             </View>
           </View>
         </View>
 
-        <TouchableOpacity onPress={onFavoritePress} style={styles.favoriteButton} activeOpacity={0.7}>
-          <Text style={[styles.favoriteIcon, isFavorite && styles.favoriteIconActive]}>
-            {isFavorite ? '❤️' : '🤍'}
-          </Text>
-        </TouchableOpacity>
+        <Pressable onPress={onFavoritePress} style={styles.favoriteButton} accessibilityLabel="Favorito">
+          <Ionicons name={isFavorite ? 'heart' : 'heart-outline'} size={18} color="#E11D48" />
+        </Pressable>
       </View>
 
       <Text style={styles.courseTitle}>{title}</Text>
@@ -49,9 +48,9 @@ export default function ServiceCard({
           <Text style={styles.creditText}>{credits}</Text>
         </View>
 
-        <TouchableOpacity style={styles.actionButton} onPress={onActionPress} activeOpacity={0.8}>
+        <Pressable style={styles.actionButton} onPress={onActionPress}>
           <Text style={styles.actionButtonText}>{buttonText}</Text>
-        </TouchableOpacity>
+        </Pressable>
       </View>
     </View>
   );
@@ -178,4 +177,4 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
   },
-});
+});

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, Text, TextInput, Pressable } from 'react-native';
 
 export default function CustomInput({
   label,
@@ -20,9 +20,9 @@ export default function CustomInput({
       <View style={styles.labelRow}>
         {label ? <Text style={styles.label}>{label}</Text> : null}
         {rightActionText ? (
-          <TouchableOpacity onPress={onRightActionPress} activeOpacity={0.7}>
+          <Pressable onPress={onRightActionPress}>
             <Text style={styles.rightAction}>{rightActionText}</Text>
-          </TouchableOpacity>
+          </Pressable>
         ) : null}
       </View>
       <TextInput
@@ -87,4 +87,4 @@ const styles = StyleSheet.create({
     textAlign: 'right',
     marginTop: 4,
   },
-});
+});

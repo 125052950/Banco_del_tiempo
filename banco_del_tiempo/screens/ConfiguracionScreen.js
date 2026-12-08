@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,15 +6,79 @@ import {
   SafeAreaView,
   ScrollView,
   Switch,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
-import BottomTabBar from '../components/BottomTabBar';
+import CustomInput from '../components/CustomInput';
+import PrimaryButton from '../components/PrimaryButton';
+import ConfirmarModal from '../components/ConfirmarModal';
+import { obtenerUsuario, actualizarDatos, cambiarContrasena, darDeBaja } from '../services/usuarioService';
+import { listarNormas } from '../services/adminService';
+import { router, useFocusEffect } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function ConfiguracionScreen() {
+  const { usuario, cerrarSesion } = useSesion();
   const [darkMode, setDarkMode] = useState(false);
   const [serviceRequests, setServiceRequests] = useState(true);
   const [exchangeReminders, setExchangeReminders] = useState(true);
+  const [nombre, setNombre] = useState(usuario.nombre);
+  const [telefono, setTelefono] = useState(usuario.telefono || '');
+  const [correo, setCorreo] = useState(usuario.correo);
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [normas, setNormas] = useState([]);
+  const [mensaje, setMensaje] = useState('');
+  const [mensajeDatos, setMensajeDatos] = useState('');
+  const [mensajeContrasena, setMensajeContrasena] = useState('');
+  const [modalVisible, setModalVisible] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      obtenerUsuario(usuario.id_usuario).then((u) => {
+        setNombre(u.nombre);
+        setTelefono(u.telefono || '');
+        setCorreo(u.correo);
+      });
+      listarNormas().then(setNormas);
+    }, [])
+  );
+
+  const handleGuardarDatos = async () => {
+    try {
+      setMensajeDatos(await actualizarDatos(usuario.id_usuario, nombre, telefono, correo));
+    } catch (error) {
+      setMensajeDatos(error.message);
+    }
+  };
+
+  const handleContrasena = async () => {
+    try {
+      setMensajeContrasena(await cambiarContrasena(usuario.id_usuario, actual, nueva));
+      setActual('');
+      setNueva('');
+    } catch (error) {
+      setMensajeContrasena(error.message);
+    }
+  };
+
+  const salir = () => {
+    cerrarSesion();
+    router.replace('/login');
+  };
+
+  // Se llama desde el modal de confirmación
+  const handleBaja = async () => {
+    setModalVisible(false);
+    try {
+      await darDeBaja(usuario.id_usuario);
+      salir();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -22,17 +86,35 @@ export default function ConfiguracionScreen() {
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Configuración"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.userCard}>
           <View style={styles.avatarCircle}>
-            <Text style={styles.avatarIcon}>👤</Text>
+            <Ionicons name="person" size={18} color="#4338CA" />
           </View>
           <View>
-            <Text style={styles.userName}>Roberto Terán Cano</Text>
-            <Text style={styles.userRole}>Ingeniería en Software</Text>
+            <Text style={styles.userName}>{nombre}</Text>
+            <Text style={styles.userRole}>{correo}</Text>
           </View>
+        </View>
+
+        <Text style={styles.sectionHeader}>DATOS DE LA CUENTA</Text>
+        <View style={styles.settingsGroup}>
+          <CustomInput label="NOMBRE" value={nombre} onChangeText={setNombre} />
+          <CustomInput label="TELÉFONO" value={telefono} onChangeText={setTelefono} />
+          <CustomInput label="CORREO" value={correo} onChangeText={setCorreo} />
+          <PrimaryButton title="Guardar datos" variant="outline" onPress={handleGuardarDatos} />
+          {mensajeDatos ? <Text style={styles.mensaje}>{mensajeDatos}</Text> : null}
+        </View>
+
+        <Text style={styles.sectionHeader}>CAMBIAR CONTRASEÑA</Text>
+        <View style={styles.settingsGroup}>
+          <CustomInput label="CONTRASEÑA ACTUAL" value={actual} onChangeText={setActual} secureTextEntry={true} />
+          <CustomInput label="NUEVA CONTRASEÑA" value={nueva} onChangeText={setNueva} secureTextEntry={true} />
+          <PrimaryButton title="Cambiar contraseña" variant="outline" onPress={handleContrasena} />
+          {mensajeContrasena ? <Text style={styles.mensaje}>{mensajeContrasena}</Text> : null}
         </View>
 
         <Text style={styles.sectionHeader}>APARIENCIA</Text>
@@ -40,7 +122,7 @@ export default function ConfiguracionScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <View style={styles.settingTitleRow}>
-                <Text style={styles.settingIcon}>🌙</Text>
+                <Ionicons name="moon-outline" size={14} color="#4338CA" />
                 <Text style={styles.settingTitle}>MODO OSCURO</Text>
               </View>
               <Text style={styles.settingDesc}>
@@ -64,7 +146,7 @@ export default function ConfiguracionScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <View style={styles.settingTitleRow}>
-                <Text style={styles.settingIcon}>🔔</Text>
+                <Ionicons name="notifications-outline" size={14} color="#4338CA" />
                 <Text style={styles.settingTitle}>Solicitudes de servicios</Text>
               </View>
               <Text style={styles.settingDesc}>
@@ -84,7 +166,7 @@ export default function ConfiguracionScreen() {
           <View style={styles.settingRow}>
             <View style={styles.settingInfo}>
               <View style={styles.settingTitleRow}>
-                <Text style={styles.settingIcon}>⏰</Text>
+                <Ionicons name="alarm-outline" size={14} color="#4338CA" />
                 <Text style={styles.settingTitle}>Recordatorios de intercambio</Text>
               </View>
               <Text style={styles.settingDesc}>
@@ -100,13 +182,45 @@ export default function ConfiguracionScreen() {
           </View>
         </View>
 
-        <TouchableOpacity style={styles.logoutBtn} activeOpacity={0.7}>
-          <Text style={styles.logoutIcon}>🚪</Text>
+        <Text style={styles.sectionHeader}>NORMAS DE LA COMUNIDAD</Text>
+        <View style={styles.settingsGroup}>
+          <FlatList
+            data={normas}
+            keyExtractor={(n) => n.id_norma.toString()}
+            scrollEnabled={false}
+            renderItem={({ item: n }) => (
+              <View style={styles.settingInfo}>
+                <Text style={styles.settingTitle}>{n.titulo}</Text>
+                <Text style={styles.settingDesc}>{n.descripcion}</Text>
+                <Text style={styles.settingSubDesc}>Actualizada: {n.fecha_actualizacion}</Text>
+              </View>
+            )}
+          />
+        </View>
+
+        {mensaje ? <Text style={styles.mensaje}>{mensaje}</Text> : null}
+
+        <Pressable style={styles.logoutBtn} onPress={() => setModalVisible(true)}>
+          <Ionicons name="warning-outline" size={14} color="#4338CA" />
+          <Text style={styles.logoutText}>Dar de baja mi cuenta</Text>
+        </Pressable>
+
+        <Pressable style={styles.logoutBtn} onPress={salir}>
+          <Ionicons name="log-out-outline" size={14} color="#4338CA" />
           <Text style={styles.logoutText}>Cerrar Sesión</Text>
-        </TouchableOpacity>
+        </Pressable>
       </ScrollView>
 
-      <BottomTabBar activeTab="settings" />
+      {/* MODAL DE CONFIRMACIÓN PARA DAR DE BAJA */}
+      <ConfirmarModal
+        visible={modalVisible}
+        titulo="Confirmar baja"
+        texto="¿Seguro que quieres dar de baja tu cuenta? Tus servicios se retirarán."
+        textoConfirmar="Sí, dar de baja"
+        onCancelar={() => setModalVisible(false)}
+        onConfirmar={handleBaja}
+      />
+
     </SafeAreaView>
   );
 }
@@ -225,4 +339,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#DC2626',
   },
+  mensaje: {
+    fontSize: 12,
+    color: '#4338CA',
+    fontWeight: '600',
+    textAlign: 'center',
+    marginVertical: 8,
+  },
 });
+

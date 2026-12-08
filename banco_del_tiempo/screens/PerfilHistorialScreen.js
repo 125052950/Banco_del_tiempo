@@ -1,56 +1,119 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
-import BottomTabBar from '../components/BottomTabBar';
+import { obtenerUsuario } from '../services/usuarioService';
+import {
+  listarComoPrestador,
+  listarComoSolicitante,
+  aceptarSolicitud,
+  rechazarSolicitud,
+  cancelarSolicitud,
+  confirmarIntercambio,
+  cancelarIntercambio,
+} from '../services/intercambioService';
+import { router, useFocusEffect } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function PerfilHistorialScreen() {
+  const { usuario } = useSesion();
+  const [datos, setDatos] = useState(usuario);
+  const [impartedCourses, setImpartedCourses] = useState([]);
+  const [takenCourses, setTakenCourses] = useState([]);
+  const [mensaje, setMensaje] = useState('');
+
+  const cargar = async () => {
+    setDatos(await obtenerUsuario(usuario.id_usuario));
+    setImpartedCourses(await listarComoPrestador(usuario.id_usuario));
+    setTakenCourses(await listarComoSolicitante(usuario.id_usuario));
+  };
+
+  // Se recarga cada vez que se abre la pestaña
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [])
+  );
+
+  // Ejecuta una acción (aceptar, confirmar, cancelar...) y recarga el historial
+  const ejecutar = async (accion) => {
+    try {
+      setMensaje(await accion());
+    } catch (error) {
+      setMensaje(error.message);
+    }
+    cargar();
+  };
+
   const userInfo = [
-    { label: 'Nombre Completo', value: 'Roberto Terán Cano' },
-    { label: 'Usuario', value: '@robert_123' },
-    { label: 'Correo', value: 'roberto@gmail.com' },
-    { label: 'Contraseña', value: '••••••••' },
+    { label: 'Nombre Completo', value: datos.nombre, editable: true },
+    { label: 'Correo', value: datos.correo, editable: true },
+    { label: 'Teléfono', value: datos.telefono || 'Sin teléfono', editable: true },
+    // La calificación la ponen otros usuarios con sus reseñas, por eso no se puede editar
+    { label: 'Calificación promedio', value: datos.promedio ? `${datos.promedio} (${datos.total_resenas} reseñas)` : 'Sin reseñas', editable: false },
   ];
 
-  const impartedCourses = [
-    {
-      id: '1',
-      title: 'Taller UI/UX con Figma',
-      category: 'Diseño',
-      deltaHours: '+1.0 hr',
-      desc: 'Taller de uso básico para trabajar con Figma.',
-    },
-    {
-      id: '2',
-      title: 'Taller UI/UX con Figma',
-      category: 'Diseño',
-      deltaHours: '+1.0 hr',
-      desc: 'Taller de uso básico para trabajar con Figma.',
-    },
-  ];
+  const estadoDe = (item) => item.estado_intercambio || item.estado_solicitud;
 
-  const takenCourses = [
-    {
-      id: '3',
-      title: 'Taller UI/UX con Figma',
-      category: 'Diseño',
-      deltaHours: '-1.0 hr',
-      desc: 'Taller de uso básico para trabajar con Figma.',
-    },
-    {
-      id: '4',
-      title: 'Taller UI/UX con Figma',
-      category: 'Diseño',
-      deltaHours: '-1.5 hrs',
-      desc: 'Taller de uso básico para trabajar con Figma.',
-    },
-  ];
+  // Botones según el estado del intercambio (RF-05.1 y RF-05.2)
+  const acciones = (item, soyPrestador) => {
+    const lista = [];
+    if (item.estado_solicitud === 'Pendiente') {
+      if (soyPrestador) {
+        lista.push({ texto: 'Aceptar', accion: () => aceptarSolicitud(item.id_solicitud) });
+        lista.push({ texto: 'Rechazar', accion: () => rechazarSolicitud(item.id_solicitud) });
+      } else {
+        lista.push({ texto: 'Cancelar solicitud', accion: () => cancelarSolicitud(item.id_solicitud) });
+      }
+    }
+    if (item.estado_intercambio === 'En proceso') {
+      const yaConfirme = soyPrestador ? item.confirma_oferente : item.confirma_solicitante;
+      if (!yaConfirme) {
+        lista.push({ texto: 'Confirmar servicio', accion: () => confirmarIntercambio(item.id_intercambio, usuario.id_usuario) });
+      }
+      lista.push({ texto: 'Cancelar', accion: () => cancelarIntercambio(item.id_intercambio) });
+    }
+    return lista;
+  };
+
+  const tarjeta = (item, soyPrestador) => (
+    <View style={styles.historyCard}>
+      <View style={styles.historyCardHeader}>
+        <View>
+          <Text style={styles.historyTitle}>{item.titulo}</Text>
+          <Text style={styles.historyCategory}>{item.categoria}</Text>
+        </View>
+        <View style={[styles.deltaBadge, soyPrestador ? styles.badgePositive : styles.badgeNegative]}>
+          <Text style={soyPrestador ? styles.badgePositiveText : styles.badgeNegativeText}>
+            {soyPrestador ? '+' : '-'}{item.horas} hr
+          </Text>
+        </View>
+      </View>
+      <Text style={styles.historyDesc}>
+        {soyPrestador ? `Solicitante: ${item.solicitante}` : `Oferente: ${item.oferente}`} • {item.fecha_solicitud} • Estado: {estadoDe(item)}
+      </Text>
+      <View style={styles.accionesRow}>
+        {acciones(item, soyPrestador).map((a) => (
+          <Pressable key={a.texto} style={styles.accionBtn} onPress={() => ejecutar(a.accion)}>
+            <Text style={styles.accionBtnText}>{a.texto}</Text>
+          </Pressable>
+        ))}
+        {item.estado_intercambio === 'Completado' && !item.ya_califico ? (
+          <Pressable style={styles.viewMoreRow} onPress={() => router.push({ pathname: '/resenas', params: { idIntercambio: item.id_intercambio } })}>
+            <Text style={styles.viewMoreText}>Calificar</Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
+  );
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -58,19 +121,32 @@ export default function PerfilHistorialScreen() {
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Perfil Historial"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.profileHeader}>
           <View style={styles.avatarContainer}>
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarIcon}>👤</Text>
+              <Ionicons name="person" size={30} color="#4338CA" />
             </View>
           </View>
-          <Text style={styles.profileName}>Roberto Terán Cano</Text>
+          <Text style={styles.profileName}>{datos.nombre}</Text>
           <View style={styles.roleTag}>
-            <Text style={styles.roleTagText}>Ingeniería en Software</Text>
+            <Text style={styles.roleTagText}>Participante desde {datos.fecha_registro}</Text>
           </View>
+        </View>
+
+        <View style={styles.accionesRow}>
+          <Pressable style={styles.accionBtn} onPress={() => router.push('/habilidades')}>
+            <Text style={styles.accionBtnText}>Mis habilidades</Text>
+          </Pressable>
+          <Pressable style={styles.accionBtn} onPress={() => router.push('/publicar-servicio')}>
+            <Text style={styles.accionBtnText}>Mis servicios</Text>
+          </Pressable>
+          <Pressable style={styles.accionBtn} onPress={() => router.push('/resenas')}>
+            <Text style={styles.accionBtnText}>Reseñas</Text>
+          </Pressable>
         </View>
 
         <View style={styles.fieldsContainer}>
@@ -80,70 +156,56 @@ export default function PerfilHistorialScreen() {
                 <Text style={styles.fieldLabel}>{item.label}</Text>
                 <Text style={styles.fieldValue}>{item.value}</Text>
               </View>
-              <TouchableOpacity activeOpacity={0.7} style={styles.editBtn}>
-                <Text style={styles.editIcon}>✏️</Text>
-              </TouchableOpacity>
+              {item.editable ? (
+                <Pressable style={styles.editBtn} onPress={() => router.push('/configuracion')}>
+                  <Ionicons name="create-outline" size={12} color="#4338CA" />
+                </Pressable>
+              ) : null}
             </View>
           ))}
         </View>
 
         <View style={styles.walletBox}>
           <View style={styles.walletHeader}>
-            <Text style={styles.walletIcon}>💳</Text>
+            <Ionicons name="wallet-outline" size={16} color="#4338CA" />
             <Text style={styles.walletTitle}>Billetera de Tiempo</Text>
           </View>
           <Text style={styles.walletSub}>Saldo disponible</Text>
-          <Text style={styles.walletHours}>5.0 <Text style={styles.walletHoursUnit}>hrs de tiempo</Text></Text>
-          <Text style={styles.walletNotice}>1 hora de servicio = 1 crédito de tiempo</Text>
+          <Text style={styles.walletHours}>{(datos.disponibles ?? datos.creditos).toFixed(1)} <Text style={styles.walletHoursUnit}>hrs de tiempo</Text></Text>
+          <Text style={styles.walletNotice}>
+            Reservados en intercambios: {(datos.creditos_reservados || 0).toFixed(1)} • 1 hora de servicio = 1 crédito de tiempo
+          </Text>
         </View>
 
+        {mensaje ? <Text style={styles.mensaje}>{mensaje}</Text> : null}
+
         <View style={styles.historySectionHeader}>
-          <Text style={styles.historySectionIcon}>🔄</Text>
+          <Ionicons name="swap-horizontal" size={14} color="#4338CA" />
           <Text style={styles.historySectionTitle}>Historial de Intercambios</Text>
         </View>
 
         <Text style={styles.subsectionTitle}>• Cursos Impartidos <Text style={styles.subRoleText}>(Como Prestador)</Text></Text>
-        {impartedCourses.map((item) => (
-          <View key={item.id} style={styles.historyCard}>
-            <View style={styles.historyCardHeader}>
-              <View>
-                <Text style={styles.historyTitle}>{item.title}</Text>
-                <Text style={styles.historyCategory}>{item.category}</Text>
-              </View>
-              <View style={[styles.deltaBadge, styles.badgePositive]}>
-                <Text style={styles.badgePositiveText}>{item.deltaHours}</Text>
-              </View>
-            </View>
-            <Text style={styles.historyDesc}>{item.desc}</Text>
-            <TouchableOpacity style={styles.viewMoreRow} activeOpacity={0.7}>
-              <Text style={styles.viewMoreText}>Ver más →</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+        <FlatList
+          data={impartedCourses}
+          keyExtractor={(item) => item.id_solicitud.toString()}
+          scrollEnabled={false}
+          ListEmptyComponent={<Text style={styles.historyDesc}>Sin solicitudes recibidas.</Text>}
+          renderItem={({ item }) => tarjeta(item, true)}
+        />
 
         <Text style={[styles.subsectionTitle, { marginTop: 14 }]}>
           • Cursos Tomados <Text style={styles.subRoleText}>(Como Solicitante)</Text>
         </Text>
-        {takenCourses.map((item) => (
-          <View key={item.id} style={styles.historyCard}>
-            <View style={styles.historyCardHeader}>
-              <View>
-                <Text style={styles.historyTitle}>{item.title}</Text>
-                <Text style={styles.historyCategory}>{item.category}</Text>
-              </View>
-              <View style={[styles.deltaBadge, styles.badgeNegative]}>
-                <Text style={styles.badgeNegativeText}>{item.deltaHours}</Text>
-              </View>
-            </View>
-            <Text style={styles.historyDesc}>{item.desc}</Text>
-            <TouchableOpacity style={styles.viewMoreRow} activeOpacity={0.7}>
-              <Text style={styles.viewMoreText}>Ver más →</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+        <FlatList
+          data={takenCourses}
+          keyExtractor={(item) => item.id_solicitud.toString()}
+          scrollEnabled={false}
+          ListEmptyComponent={<Text style={styles.historyDesc}>Aún no has solicitado servicios.</Text>}
+          renderItem={({ item }) => tarjeta(item, false)}
+        />
+
       </ScrollView>
 
-      <BottomTabBar activeTab="profile" />
     </SafeAreaView>
   );
 }
@@ -348,6 +410,32 @@ const styles = StyleSheet.create({
   },
   viewMoreText: {
     fontSize: 10,
+    fontWeight: '700',
+    color: '#4338CA',
+  },
+  mensaje: {
+    fontSize: 12,
+    color: '#4338CA',
+    fontWeight: '600',
+    textAlign: 'center',
+    marginVertical: 8,
+  },
+  accionesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 10,
+  },
+  accionBtn: {
+    paddingVertical: 7,
+    paddingHorizontal: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#4338CA',
+    alignItems: 'center',
+  },
+  accionBtnText: {
+    fontSize: 11,
     fontWeight: '700',
     color: '#4338CA',
   },

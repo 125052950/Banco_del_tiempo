@@ -29,3 +29,12 @@ export const obtenerConversacion = async (usuario1, usuario2) => {
     [usuario1, usuario2, usuario2, usuario1]
   );
 };
+
+export const insertarMensaje = async (idEmisor, idReceptor, texto) => {
+  const db = await obtenerConexion();
+  await db.runAsync(
+    `INSERT INTO mensajes (id_usuario_emisor, id_usuario_receptor, mensaje, fecha_envio)
+     VALUES (?, ?, ?, datetime('now', 'localtime'))`,
+    [idEmisor, idReceptor, texto]
+  );
+};

@@ -1,6 +1,7 @@
 import React from 'react';
-import { StyleSheet, View, Text, TouchableOpacity } from 'react-native';
-import { useAppNavigation } from '../navigation/NavigationContext';
+import { StyleSheet, View, Text, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 
 export default function HeaderBar({
   title = 'BANCO DE TIEMPO Y TALENTO',
@@ -8,30 +9,23 @@ export default function HeaderBar({
   showBack = false,
   onBackPress,
 }) {
-  const { goBack, canGoBack } = useAppNavigation();
-
+  // Si la pantalla no indica a dónde regresar, se regresa a la pantalla anterior del Stack
   const handleBack = () => {
     if (onBackPress) {
       onBackPress();
-    } else if (canGoBack) {
-      goBack();
+    } else if (router.canGoBack()) {
+      router.back();
     }
   };
 
+
   return (
     <View style={styles.container}>
-      <View style={styles.statusBarMock}>
-        <Text style={styles.timeText}>11:45</Text>
-        <View style={styles.statusIcons}>
-          <Text style={styles.statusIconText}>📶 🛜 🔋</Text>
-        </View>
-      </View>
-
       <View style={styles.headerContent}>
         {showBack ? (
-          <TouchableOpacity style={styles.backButton} onPress={handleBack} activeOpacity={0.7}>
-            <Text style={styles.backArrow}>←</Text>
-          </TouchableOpacity>
+          <Pressable style={styles.backButton} onPress={handleBack} accessibilityLabel="Regresar">
+            <Ionicons name="arrow-back" size={18} color="#1F2937" />
+          </Pressable>
         ) : (
           <View style={styles.backPlaceholder} />
         )}
@@ -55,25 +49,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 8,
     paddingBottom: 12,
-  },
-  statusBarMock: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  timeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#111827',
-  },
-  statusIcons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  statusIconText: {
-    fontSize: 10,
-    letterSpacing: 2,
   },
   headerContent: {
     flexDirection: 'row',
@@ -115,4 +90,4 @@ const styles = StyleSheet.create({
     marginTop: 2,
     textAlign: 'center',
   },
-});
+});

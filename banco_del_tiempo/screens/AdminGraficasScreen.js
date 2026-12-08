@@ -1,34 +1,56 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
+  Share,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import FilterPills from '../components/FilterPills';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import { datosGraficas, aCSV } from '../services/adminService';
+import { useFocusEffect } from 'expo-router';
 
 export default function AdminGraficasScreen() {
   const timePeriods = ['Semana', 'Mes', 'Cuatrimestre', 'Año'];
 
-  const weeklyData = [
-    { day: 'Lun', offered: 32, requested: 24 },
-    { day: 'Mar', offered: 48, requested: 40 },
-    { day: 'Mié', offered: 60, requested: 52 },
-    { day: 'Jue', offered: 42, requested: 36 },
-    { day: 'Vie', offered: 70, requested: 62 },
-    { day: 'Sáb', offered: 54, requested: 48 },
-    { day: 'Dom', offered: 38, requested: 30 },
-  ];
+  const [periodo, setPeriodo] = useState('Semana');
+  const [datos, setDatos] = useState({ barras: [], top: [] });
 
-  const topCategories = [
-    { rank: '1', name: 'Programación y Software', hours: '18 horas', percent: '90%', color: '#4338CA' },
-    { rank: '2', name: 'Idiomas (Inglés / Francés)', hours: '12 horas', percent: '65%', color: '#3B82F6' },
-    { rank: '3', name: 'Matemáticas y Ciencias', hours: '8 horas', percent: '42%', color: '#6366F1' },
-  ];
+  useFocusEffect(
+    useCallback(() => {
+      datosGraficas(periodo).then(setDatos);
+    }, [periodo])
+  );
+
+
+  // Las barras se escalan para que la más alta mida 70
+  const maximo = Math.max(1, ...datos.barras.map((d) => Math.max(d.offered, d.requested)));
+  const weeklyData = datos.barras.map((d) => ({
+    day: d.day,
+    offered: (d.offered / maximo) * 70,
+    requested: (d.requested / maximo) * 70,
+  }));
+
+  const colores = ['#4338CA', '#3B82F6', '#6366F1'];
+  const maxTop = Math.max(1, ...datos.top.map((c) => c.horas));
+  const topCategories = datos.top.map((c, i) => ({
+    rank: String(i + 1),
+    name: c.name,
+    hours: `${c.horas} horas`,
+    percent: `${Math.round((c.horas / maxTop) * 100)}%`,
+    color: colores[i],
+  }));
+
+  const exportar = (comoCSV) => {
+    const texto = comoCSV
+      ? aCSV(datos.barras)
+      : datos.barras.map((d) => `${d.day}: ${d.offered} hrs ofrecidas, ${d.requested} hrs solicitadas`).join('\n');
+    Share.share({ title: `Gráficas (${periodo})`, message: texto });
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -43,12 +65,12 @@ export default function AdminGraficasScreen() {
           Visualiza el movimiento de horas, intercambios y servicios en la comunidad.
         </Text>
 
-        <FilterPills options={timePeriods} selected="Semana" />
+        <FilterPills options={timePeriods} selected={periodo} onSelect={setPeriodo} />
 
         <View style={styles.chartCard}>
           <Text style={styles.chartTitle}>Horas de Servicios</Text>
           <Text style={styles.chartSubtitle}>
-            Distribución semanal de intercambio de tiempo
+            Horas publicadas y solicitadas en el periodo ({periodo})
           </Text>
 
           <View style={styles.legendRow}>
@@ -75,17 +97,18 @@ export default function AdminGraficasScreen() {
           </View>
 
           <View style={styles.exportRow}>
-            <TouchableOpacity style={styles.exportBtn} activeOpacity={0.7}>
-              <Text style={styles.exportBtnText}>🖼️ Descargar Imagen</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.exportBtn} activeOpacity={0.7}>
-              <Text style={styles.exportBtnText}>📊 Descargar Datos (.csv)</Text>
-            </TouchableOpacity>
+            <Pressable style={styles.exportBtn} onPress={() => exportar(false)}>
+              <Text style={styles.exportBtnText}><Ionicons name="share-social-outline" size={13} /> Compartir resumen</Text>
+            </Pressable>
+            <Pressable style={styles.exportBtn} onPress={() => exportar(true)}>
+              <Text style={styles.exportBtnText}><Ionicons name="download-outline" size={13} /> Descargar Datos (.csv)</Text>
+            </Pressable>
           </View>
         </View>
 
         <View style={styles.chartCard}>
           <Text style={styles.chartTitle}>Top Categorías Más Solicitadas</Text>
+          {topCategories.length === 0 ? <Text style={styles.chartSubtitle}>Sin solicitudes en este periodo.</Text> : null}
 
           <View style={styles.rankingList}>
             {topCategories.map((cat) => (
@@ -107,7 +130,6 @@ export default function AdminGraficasScreen() {
         </View>
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="stats" />
     </SafeAreaView>
   );
 }

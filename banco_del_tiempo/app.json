@@ -1,15 +1,18 @@
 {
   "expo": {
-    "name": "banco_del_tiempo",
+    "name": "Banco del Tiempo",
     "slug": "banco_del_tiempo",
+    "scheme": "bancodeltiempo",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.upq.bancodeltiempo"
     },
     "android": {
+      "package": "com.upq.bancodeltiempo",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -21,6 +24,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "expo-router",
       "expo-sqlite"
     ]
   }

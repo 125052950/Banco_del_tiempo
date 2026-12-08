@@ -1,34 +1,60 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
   Text,
   SafeAreaView,
   ScrollView,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
+  ActivityIndicator,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import WalletCard from '../components/WalletCard';
 import PrimaryButton from '../components/PrimaryButton';
-import BottomTabBar from '../components/BottomTabBar';
+import ReviewCard from '../components/ReviewCard';
+import { obtenerUsuario } from '../services/usuarioService';
+import { obtenerServicio, idsFavoritos, alternarFavorito } from '../services/catalogoService';
+import { resenasDeUsuario } from '../services/intercambioService';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function DetalleServicioScreen() {
+  const { usuario } = useSesion();
+  const params = useLocalSearchParams();
   const [activeTab, setActiveTab] = useState('temario');
+  const [servicio, setServicio] = useState(null);
+  const [resenas, setResenas] = useState([]);
+  const [saldo, setSaldo] = useState(0);
+  const [esFavorito, setEsFavorito] = useState(false);
 
-  const lessons = [
-    {
-      id: 1,
-      title: 'Introducción',
-      durationText: 'Lección de introducción a JavaScript',
-      desc: 'Aprende sobre los tipos de datos, los métodos integrados y las variables de JavaScript.',
-    },
-    {
-      id: 2,
-      title: 'Condicionales',
-      durationText: 'Lección de introducción a JavaScript',
-      desc: 'Aprende a utilizar la sintaxis de if, else if, else, switch y el operador ternario para controlar el flujo de un programa en JavaScript.',
-    },
-  ];
+  useEffect(() => {
+    const cargar = async () => {
+      const datos = await obtenerServicio(params.idServicio);
+      setServicio(datos);
+      setResenas(await resenasDeUsuario(datos.id_usuario));
+      setSaldo((await obtenerUsuario(usuario.id_usuario)).disponibles);
+      setEsFavorito((await idsFavoritos(usuario.id_usuario)).includes(datos.id_servicio));
+    };
+    cargar();
+  }, []);
+
+  const handleFavorito = async () => {
+    setEsFavorito(await alternarFavorito(usuario.id_usuario, servicio.id_servicio));
+  };
+
+  // Mientras se consulta la base de datos se muestra el indicador de carga
+  if (!servicio) {
+    return (
+      <SafeAreaView style={[styles.safeArea, { justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color="#4338CA" />
+      </SafeAreaView>
+    );
+  }
+
+
+  const alcanza = saldo >= 1;
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -36,92 +62,108 @@ export default function DetalleServicioScreen() {
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Detalle Servicio"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <Text style={styles.mainTitle}>Aprende los Fundamentos de JavaScript</Text>
+        <Text style={styles.mainTitle}>{servicio.titulo}</Text>
 
         <View style={styles.instructorRow}>
           <View style={styles.instructorLeft}>
             <View style={styles.avatarCircle}>
-              <Text style={styles.avatarIcon}>👤</Text>
+              <Ionicons name="person" size={18} color="#4338CA" />
             </View>
             <View>
-              <Text style={styles.instructorName}>Ing. Jimena Torres</Text>
-              <Text style={styles.instructorCategory}>Categoría: Software</Text>
+              <Text style={styles.instructorName}>{servicio.oferente}</Text>
+              <Text style={styles.instructorCategory}>Categoría: {servicio.categoria}</Text>
             </View>
           </View>
-          <TouchableOpacity style={styles.shareBtn} activeOpacity={0.7}>
-            <Text style={styles.shareIcon}>↗️</Text>
-          </TouchableOpacity>
+          <Pressable style={styles.shareBtn} onPress={handleFavorito} accessibilityLabel="Favorito">
+            <Ionicons name={esFavorito ? 'heart' : 'heart-outline'} size={18} color="#E11D48" />
+          </Pressable>
         </View>
 
         <View style={styles.statsRow}>
           <View style={styles.statBox}>
-            <Text style={styles.statIcon}>🕒</Text>
-            <Text style={styles.statMain}>1.5 hrs</Text>
-            <Text style={styles.statSub}>1.5 créditos de Tiempo</Text>
+            <Ionicons name="time-outline" size={14} color="#4338CA" />
+            <Text style={styles.statMain}>{servicio.horas_disponibles} hrs</Text>
+            <Text style={styles.statSub}>1 crédito por hora</Text>
           </View>
 
           <View style={styles.statBox}>
-            <Text style={styles.statIconStar}>★</Text>
-            <Text style={styles.statMain}>4.9</Text>
-            <Text style={styles.statSub}>24 reseñas</Text>
+            <Ionicons name="star" size={14} color="#F59E0B" />
+            <Text style={styles.statMain}>{servicio.promedio || 'Nuevo'}</Text>
+            <Text style={styles.statSub}>{servicio.total_resenas} reseñas</Text>
           </View>
         </View>
 
         <View style={styles.tabContainer}>
-          <TouchableOpacity
+          <Pressable
             style={[styles.tabSegment, activeTab === 'temario' && styles.tabSegmentActive]}
             onPress={() => setActiveTab('temario')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabSegmentText, activeTab === 'temario' && styles.tabSegmentTextActive]}>
-              Temario (3)
+              Descripción
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.tabSegment, activeTab === 'materiales' && styles.tabSegmentActive]}
             onPress={() => setActiveTab('materiales')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabSegmentText, activeTab === 'materiales' && styles.tabSegmentTextActive]}>
-              Materiales PDF
+              Reseñas ({resenas.length})
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={styles.lessonsContainer}>
-          {lessons.map((lesson) => (
-            <View key={lesson.id} style={styles.lessonCard}>
+          {activeTab === 'temario' ? (
+            <View style={styles.lessonCard}>
               <View style={styles.lessonHeader}>
                 <View style={styles.lessonTitleRow}>
                   <View style={styles.numberCircle}>
-                    <Text style={styles.numberText}>{lesson.id}</Text>
+                    <Text style={styles.numberText}>1</Text>
                   </View>
-                  <Text style={styles.lessonTitle}>{lesson.title}</Text>
+                  <Text style={styles.lessonTitle}>Acerca del servicio</Text>
                 </View>
-                <Text style={styles.chevron}>⌄</Text>
               </View>
-              <Text style={styles.lessonMeta}>{lesson.durationText}</Text>
-              <Text style={styles.lessonDesc}>{lesson.desc}</Text>
+              <Text style={styles.lessonMeta}>Publicado el {servicio.fecha_publicacion} • Estado: {servicio.estado}</Text>
+              <Text style={styles.lessonDesc}>{servicio.descripcion}</Text>
             </View>
-          ))}
+          ) : (
+            <FlatList
+              data={resenas}
+              keyExtractor={(r) => r.id_calificacion.toString()}
+              scrollEnabled={false}
+              ListEmptyComponent={<Text style={styles.lessonMeta}>Este oferente todavía no tiene reseñas.</Text>}
+              renderItem={({ item: r }) => (
+                <ReviewCard
+                  authorName={r.autor}
+                  timeAgo={r.fecha}
+                  rating={r.puntuacion}
+                  courseName={r.titulo}
+                  comment={r.comentario || 'Sin comentario'}
+                />
+              )}
+            />
+          )}
         </View>
 
-        <WalletCard hours="5.0" equivalence="1 hr = 1 crédito" />
+        <WalletCard hours={saldo.toFixed(1)} equivalence="1 hr = 1 crédito" />
+        {!alcanza ? (
+          <Text style={styles.lessonMeta}><Ionicons name="warning-outline" size={12} /> Tu saldo disponible no alcanza para solicitar este servicio.</Text>
+        ) : null}
 
         <PrimaryButton
-          title="Solicitar este Curso (1.5 créditos)"
-          icon="→"
+          title={`Solicitar este Curso (hasta ${servicio.horas_disponibles} créditos)`}
+          icon="arrow-forward"
           variant="primary"
           style={styles.requestBtn}
-          onPress={() => {}}
+          onPress={() => router.push({ pathname: '/solicitar-clase', params: { idServicio: servicio.id_servicio, categoria: servicio.categoria } })}
         />
       </ScrollView>
 
-      <BottomTabBar activeTab="home" />
     </SafeAreaView>
   );
 }

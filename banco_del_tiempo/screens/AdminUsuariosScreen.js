@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,13 +6,56 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import { listarUsuariosAdmin, cambiarEstadoUsuario, asignarContrasena } from '../services/adminService';
+import { useFocusEffect } from 'expo-router';
 
 export default function AdminUsuariosScreen() {
   const [selectedTab, setSelectedTab] = useState('todos');
+  const [busqueda, setBusqueda] = useState('');
+  const [usuarios, setUsuarios] = useState([]);
+  const [abierto, setAbierto] = useState(null);
+  const [detalle, setDetalle] = useState(null);
+  const [motivo, setMotivo] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [abiertoContrasena, setAbiertoContrasena] = useState(null);
+  const [nuevaContrasena, setNuevaContrasena] = useState('');
+
+  const cargar = async () => setUsuarios(await listarUsuariosAdmin(busqueda, selectedTab));
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [busqueda, selectedTab])
+  );
+
+  // RF-12 / RF-12.2: activar, desactivar o suspender con motivo
+  const handleEstado = async (u, estado) => {
+    try {
+      setMensaje(await cambiarEstadoUsuario(u.id_usuario, estado, motivo));
+      setMotivo('');
+      setAbierto(null);
+      cargar();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+  // El administrador asigna una contraseña nueva al usuario que la olvidó
+  const handleContrasena = async (u) => {
+    try {
+      setMensaje(await asignarContrasena(u.id_usuario, nuevaContrasena));
+      setNuevaContrasena('');
+      setAbiertoContrasena(null);
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -27,131 +70,162 @@ export default function AdminUsuariosScreen() {
 
         <View style={styles.searchRow}>
           <View style={styles.searchBar}>
-            <Text style={styles.searchIcon}>🔍</Text>
+            <Ionicons name="search" size={13} color="#4338CA" />
             <TextInput
               style={styles.searchInput}
               placeholder="Buscar por nombre, correo..."
               placeholderTextColor="#9CA3AF"
+              value={busqueda}
+              onChangeText={setBusqueda}
             />
           </View>
-          <TouchableOpacity style={styles.newUserBtn} activeOpacity={0.8}>
-            <Text style={styles.newUserBtnText}>+ Nuevo</Text>
-          </TouchableOpacity>
         </View>
 
         <View style={styles.filterTabsRow}>
-          <TouchableOpacity
+          <Pressable
             style={[styles.filterTab, selectedTab === 'todos' && styles.filterTabActive]}
             onPress={() => setSelectedTab('todos')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.filterTabText, selectedTab === 'todos' && styles.filterTabTextActive]}>
-              Todos (1,200)
+              Todos
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.filterTab, selectedTab === 'activos' && styles.filterTabActive]}
             onPress={() => setSelectedTab('activos')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.filterTabText, selectedTab === 'activos' && styles.filterTabTextActive]}>
               Activos
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.filterTab, selectedTab === 'reportes' && styles.filterTabActive]}
             onPress={() => setSelectedTab('reportes')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.filterTabText, selectedTab === 'reportes' && styles.filterTabTextActive]}>
               Con Reportes / Malas R.
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        <View style={styles.userCard}>
-          <View style={styles.cardHeader}>
-            <View style={styles.avatarRow}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarIcon}>👤</Text>
+        {mensaje ? <Text style={styles.alertTitle}>{mensaje}</Text> : null}
+
+        <FlatList
+          data={usuarios}
+          keyExtractor={(u) => u.id_usuario.toString()}
+          extraData={[abierto, abiertoContrasena, detalle, motivo, nuevaContrasena]}
+          scrollEnabled={false}
+          renderItem={({ item: u }) => {
+            const conAlerta = u.estado !== 'Activo' || u.reportes > 0 || u.malas > 0;
+            return (
+              <View key={u.id_usuario} style={[styles.userCard, conAlerta && styles.userCardWarning]}>
+                <View style={styles.cardHeader}>
+                  <View style={styles.avatarRow}>
+                    <View style={styles.avatarCircle}>
+                      <Ionicons name="person" size={16} color="#4338CA" />
+                    </View>
+                    <View>
+                      <Text style={styles.userName}>{u.nombre}</Text>
+                      <Text style={styles.userCareer}>{u.correo}</Text>
+                    </View>
+                  </View>
+                  <View style={u.estado === 'Activo' ? styles.statusPillClean : styles.statusPillWarning}>
+                    <Text style={u.estado === 'Activo' ? styles.statusPillCleanText : styles.statusPillWarningText}>
+                      {u.estado}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.metricsRow}>
+                  <View style={styles.metricBadgePurple}>
+                    <Text style={styles.metricLabel}>Créditos Actuales:</Text>
+                    <Text style={styles.metricValue}>{u.creditos.toFixed(1)} hrs</Text>
+                  </View>
+
+                  <View style={styles.metricBadgeGray}>
+                    <Text style={styles.metricLabel}>Servicios:</Text>
+                    <Text style={styles.metricValueGray}>{u.publicados} Publ. • {u.solicitados} Solic.</Text>
+                  </View>
+                </View>
+
+                {u.reportes > 0 || u.malas > 0 || u.motivo_estado ? (
+                  <View style={styles.alertBox}>
+                    <Text style={styles.alertTitle}><Ionicons name="warning-outline" size={12} /> {u.reportes} reportes • {u.malas} malas reseñas</Text>
+                    {u.motivo_estado ? <Text style={styles.alertDesc}>Motivo: {u.motivo_estado}</Text> : null}
+                  </View>
+                ) : null}
+
+                {detalle === u.id_usuario ? (
+                  <View style={styles.alertBox}>
+                    <Text style={styles.alertDesc}>Teléfono: {u.telefono || 'N/D'} • Registro: {u.fecha_registro}</Text>
+                    <Text style={styles.alertDesc}>Intercambios completados: {u.intercambios}</Text>
+                    <Text style={styles.alertDesc}>Créditos reservados: {u.creditos_reservados}</Text>
+                    <Text style={styles.alertDesc}>Calificación promedio: {u.promedio || 'Sin reseñas'}</Text>
+                  </View>
+                ) : null}
+
+                {abierto === u.id_usuario ? (
+                  <View>
+                    <TextInput
+                      style={[styles.searchBar, styles.searchInput]}
+                      placeholder="Motivo del cambio (obligatorio para suspender o desactivar)"
+                      placeholderTextColor="#9CA3AF"
+                      value={motivo}
+                      onChangeText={setMotivo}
+                    />
+                    <View style={styles.actionsRow}>
+                      <Pressable style={styles.editBtn} onPress={() => handleEstado(u, 'Activo')}>
+                        <Text style={styles.editBtnText}>Activar</Text>
+                      </Pressable>
+                      <Pressable style={styles.editBtn} onPress={() => handleEstado(u, 'Inactivo')}>
+                        <Text style={styles.editBtnText}>Desactivar</Text>
+                      </Pressable>
+                      <Pressable style={styles.dangerDetailBtn} onPress={() => handleEstado(u, 'Suspendido')}>
+                        <Text style={styles.dangerDetailBtnText}>Suspender</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+
+                {abiertoContrasena === u.id_usuario ? (
+                  <View>
+                    <TextInput
+                      style={[styles.searchBar, styles.searchInput]}
+                      placeholder="Nueva contraseña (mínimo 8 caracteres y un número)"
+                      placeholderTextColor="#9CA3AF"
+                      value={nuevaContrasena}
+                      onChangeText={setNuevaContrasena}
+                      autoCapitalize="none"
+                    />
+                    <View style={styles.actionsRow}>
+                      <Pressable style={styles.editBtn} onPress={() => handleContrasena(u)}>
+                        <Text style={styles.editBtnText}>Guardar Contraseña</Text>
+                      </Pressable>
+                    </View>
+                  </View>
+                ) : null}
+
+                <View style={styles.actionsRow}>
+                  <Pressable style={styles.editBtn} onPress={() => setAbierto(abierto === u.id_usuario ? null : u.id_usuario)}>
+                    <Text style={styles.editBtnText}>Cambiar Estatus</Text>
+                  </Pressable>
+
+                  <Pressable style={styles.historyBtn} onPress={() => setDetalle(detalle === u.id_usuario ? null : u.id_usuario)}>
+                    <Text style={styles.historyBtnText}>Ver Historial</Text>
+                  </Pressable>
+
+                  <Pressable style={styles.editBtn} onPress={() => setAbiertoContrasena(abiertoContrasena === u.id_usuario ? null : u.id_usuario)}>
+                    <Text style={styles.editBtnText}>Contraseña</Text>
+                  </Pressable>
+                </View>
               </View>
-              <View>
-                <Text style={styles.userName}>Roberto Terán Cano</Text>
-                <Text style={styles.userCareer}>Ing. Software</Text>
-              </View>
-            </View>
-            <View style={styles.statusPillClean}>
-              <Text style={styles.statusPillCleanText}>Sin reportes</Text>
-            </View>
-          </View>
-
-          <View style={styles.metricsRow}>
-            <View style={styles.metricBadgePurple}>
-              <Text style={styles.metricLabel}>Créditos Actuales:</Text>
-              <Text style={styles.metricValue}>+4.5 hrs</Text>
-            </View>
-
-            <View style={styles.metricBadgeGray}>
-              <Text style={styles.metricLabel}>Servicios:</Text>
-              <Text style={styles.metricValueGray}>2 Publ. • 3 Solic.</Text>
-            </View>
-          </View>
-
-          <View style={styles.actionsRow}>
-            <TouchableOpacity style={styles.editBtn} activeOpacity={0.7}>
-              <Text style={styles.editBtnText}>Editar Perfil</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.historyBtn} activeOpacity={0.8}>
-              <Text style={styles.historyBtnText}>Ver Historial</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-
-        <View style={[styles.userCard, styles.userCardWarning]}>
-          <View style={styles.cardHeader}>
-            <View style={styles.avatarRow}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarIcon}>👤</Text>
-              </View>
-              <View>
-                <Text style={styles.userName}>Bernardo Sánchez</Text>
-                <Text style={styles.userCareer}>Diseñador Gráfico</Text>
-              </View>
-            </View>
-            <View style={styles.statusPillWarning}>
-              <Text style={styles.statusPillWarningText}>En observación</Text>
-            </View>
-          </View>
-
-          <View style={styles.metricsRow}>
-            <View style={styles.metricBadgeDanger}>
-              <Text style={styles.metricLabelDanger}>Saldo Deudor:</Text>
-              <Text style={styles.metricValueDanger}>-2.0 hrs</Text>
-            </View>
-
-            <View style={styles.metricBadgeGray}>
-              <Text style={styles.metricLabel}>Servicios:</Text>
-              <Text style={styles.metricValueGray}>2 Publ. • 0 Solic.</Text>
-            </View>
-          </View>
-
-          <View style={styles.alertBox}>
-            <Text style={styles.alertTitle}>⚠️ 5 malas reseñas</Text>
-            <Text style={styles.alertDesc}>
-              El usuario acumuló reportes continuos por inasistencia sin justificación previa.
-            </Text>
-          </View>
-
-          <TouchableOpacity style={styles.dangerDetailBtn} activeOpacity={0.8}>
-            <Text style={styles.dangerDetailBtnText}>Ver Detalles</Text>
-          </TouchableOpacity>
-        </View>
+            );
+          }}
+        />
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="users" />
     </SafeAreaView>
   );
 }
@@ -407,4 +481,4 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
   },
-});
+});

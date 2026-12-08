@@ -1,11 +1,12 @@
 import React from 'react';
 import { StyleSheet, View, Text } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function StatMetricCard({
   value = '1,280',
   title = 'Comunidad',
   description = 'Usuarios activos en la plataforma',
-  icon = '👥',
+  icon = 'people',
   variant = 'default',
 }) {
   const isHighlight = variant === 'highlight';
@@ -13,7 +14,7 @@ export default function StatMetricCard({
   return (
     <View style={[styles.card, isHighlight && styles.highlightCard]}>
       <View style={styles.topRow}>
-        <Text style={styles.icon}>{icon}</Text>
+        <Ionicons name={icon} size={16} color="#4338CA" />
       </View>
       <Text style={[styles.value, isHighlight && styles.highlightValue]}>{value}</Text>
       <Text style={[styles.title, isHighlight && styles.highlightTitle]}>{title}</Text>
@@ -77,4 +78,4 @@ const styles = StyleSheet.create({
   highlightDesc: {
     color: 'rgba(255, 255, 255, 0.7)',
   },
-});
+});

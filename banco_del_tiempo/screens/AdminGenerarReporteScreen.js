@@ -6,14 +6,47 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  Share,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import PrimaryButton from '../components/PrimaryButton';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import { generarReporte, aCSV, formatoFecha } from '../services/adminService';
+import { router } from 'expo-router';
 
 export default function AdminGenerarReporteScreen() {
   const [selectedType, setSelectedType] = useState('balance');
+  const hoy = new Date();
+  const [desde, setDesde] = useState(formatoFecha(new Date(hoy.getFullYear(), 0, 1)));
+  const [hasta, setHasta] = useState(formatoFecha(hoy));
+  const [busqueda, setBusqueda] = useState('');
+  const [resultado, setResultado] = useState(null);
+  const [mensaje, setMensaje] = useState('');
+
+  // RF-14: reporte del tipo y periodo elegidos
+  const handleGenerar = async () => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(desde) || !/^\d{4}-\d{2}-\d{2}$/.test(hasta) || desde > hasta) {
+      setMensaje('Escribe un periodo válido con formato AAAA-MM-DD.');
+      return;
+    }
+    setMensaje('');
+    setResultado(await generarReporte(selectedType, desde, hasta));
+  };
+
+  const filas = (resultado || []).filter((f) =>
+    Object.values(f).join(' ').toLowerCase().includes(busqueda.toLowerCase())
+  );
+
+  const exportar = (comoCSV) => {
+    if (!resultado) {
+      setMensaje('Primero genera el reporte.');
+      return;
+    }
+    const texto = comoCSV ? aCSV(filas) : filas.map((f) => Object.values(f).join(' • ')).join('\n');
+    Share.share({ title: 'Reporte Banco de Tiempo', message: texto });
+  };
 
   const reportTypes = [
     {
@@ -38,7 +71,7 @@ export default function AdminGenerarReporteScreen() {
       <HeaderBar
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Centro de Reportes"
-        showBack={false}
+        showBack={true}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -47,21 +80,23 @@ export default function AdminGenerarReporteScreen() {
         </Text>
 
         <View style={styles.searchBar}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Ionicons name="search" size={13} color="#4338CA" />
           <TextInput
             style={styles.searchInput}
-            placeholder="Buscar por reporte..."
+            placeholder="Buscar en el reporte..."
             placeholderTextColor="#9CA3AF"
+            value={busqueda}
+            onChangeText={setBusqueda}
           />
         </View>
 
         <View style={styles.subTabsContainer}>
-          <TouchableOpacity style={[styles.subTab, styles.subTabActive]} activeOpacity={0.7}>
+          <Pressable style={[styles.subTab, styles.subTabActive]}>
             <Text style={[styles.subTabText, styles.subTabTextActive]}>Generar</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.subTab} activeOpacity={0.7}>
+          </Pressable>
+          <Pressable style={styles.subTab} onPress={() => router.back()}>
             <Text style={styles.subTabText}>Consultar Reportes</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={styles.configCard}>
@@ -71,11 +106,10 @@ export default function AdminGenerarReporteScreen() {
           {reportTypes.map((type) => {
             const isSelected = selectedType === type.id;
             return (
-              <TouchableOpacity
+              <Pressable
                 key={type.id}
                 style={[styles.radioRow, isSelected && styles.radioRowSelected]}
                 onPress={() => setSelectedType(type.id)}
-                activeOpacity={0.7}
               >
                 <View style={[styles.radioCircle, isSelected && styles.radioCircleSelected]}>
                   {isSelected ? <View style={styles.radioDot} /> : null}
@@ -86,20 +120,20 @@ export default function AdminGenerarReporteScreen() {
                   </Text>
                   <Text style={styles.radioDesc}>{type.desc}</Text>
                 </View>
-              </TouchableOpacity>
+              </Pressable>
             );
           })}
 
           <Text style={[styles.fieldSectionLabel, { marginTop: 14 }]}>PERIODO DE CONSULTA</Text>
           <View style={styles.dateRangeRow}>
             <View style={styles.dateBox}>
-              <Text style={styles.calendarIcon}>📅</Text>
-              <Text style={styles.dateText}>01 / 04 / 2026</Text>
+              <Ionicons name="calendar-outline" size={12} color="#4338CA" />
+              <TextInput style={styles.dateText} value={desde} onChangeText={setDesde} placeholder="AAAA-MM-DD" />
             </View>
             <Text style={styles.dateSeparator}>—</Text>
             <View style={styles.dateBox}>
-              <Text style={styles.calendarIcon}>📅</Text>
-              <Text style={styles.dateText}>01 / 04 / 2026</Text>
+              <Ionicons name="calendar-outline" size={12} color="#4338CA" />
+              <TextInput style={styles.dateText} value={hasta} onChangeText={setHasta} placeholder="AAAA-MM-DD" />
             </View>
           </View>
 
@@ -107,24 +141,41 @@ export default function AdminGenerarReporteScreen() {
             title="Generar Reporte"
             variant="primary"
             style={styles.generateBtn}
-            onPress={() => {}}
+            onPress={handleGenerar}
           />
 
-          <View style={styles.exportRow}>
-            <TouchableOpacity style={styles.exportBtn} activeOpacity={0.7}>
-              <Text style={styles.exportIcon}>📄</Text>
-              <Text style={styles.exportBtnText}>Descargar PDF</Text>
-            </TouchableOpacity>
+          {mensaje ? <Text style={styles.radioDesc}>{mensaje}</Text> : null}
 
-            <TouchableOpacity style={styles.exportBtn} activeOpacity={0.7}>
-              <Text style={styles.exportIcon}>📊</Text>
-              <Text style={styles.exportBtnText}>Exportar Excel</Text>
-            </TouchableOpacity>
+          {resultado ? (
+            <View>
+              <Text style={styles.fieldSectionLabel}>RESULTADO ({filas.length} filas)</Text>
+              {filas.length ? <Text style={styles.radioTitle}>{Object.keys(filas[0]).join('  •  ')}</Text> : null}
+              <FlatList
+                data={filas}
+                keyExtractor={(f, i) => String(i)}
+                scrollEnabled={false}
+                renderItem={({ item: f }) => (
+                  <Text style={styles.radioDesc}>{Object.values(f).join('  •  ')}</Text>
+                )}
+              />
+
+            </View>
+          ) : null}
+
+          <View style={styles.exportRow}>
+            <Pressable style={styles.exportBtn} onPress={() => exportar(false)}>
+              <Ionicons name="document-text-outline" size={11} color="#4338CA" />
+              <Text style={styles.exportBtnText}>Compartir resumen</Text>
+            </Pressable>
+
+            <Pressable style={styles.exportBtn} onPress={() => exportar(true)}>
+              <Ionicons name="bar-chart-outline" size={11} color="#4338CA" />
+              <Text style={styles.exportBtnText}>Exportar CSV (Excel)</Text>
+            </Pressable>
           </View>
         </View>
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="reports" />
     </SafeAreaView>
   );
 }

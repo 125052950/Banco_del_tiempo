@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,16 +6,50 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import WalletCard from '../components/WalletCard';
 import FilterPills from '../components/FilterPills';
 import ServiceCard from '../components/ServiceCard';
-import BottomTabBar from '../components/BottomTabBar';
+import { obtenerUsuario } from '../services/usuarioService';
+import { listarCategoriasActivas, explorarServicios, idsFavoritos, alternarFavorito } from '../services/catalogoService';
+import { router, useFocusEffect } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function ExplorarCursosScreen() {
-  const categories = ['Todos', 'Programación & IA', 'Mecatrónica', 'Idiomas', 'Diseño UX/UI'];
+  const { usuario } = useSesion();
+  const [categories, setCategories] = useState(['Todos']);
+  const [categoria, setCategoria] = useState('Todos');
+  const [orden, setOrden] = useState('Más recientes');
+  const [busqueda, setBusqueda] = useState('');
+  const [servicios, setServicios] = useState([]);
+  const [favoritos, setFavoritos] = useState([]);
+  const [saldo, setSaldo] = useState(0);
+
+  const ordenes = ['Más recientes', 'Mejor calificados', 'Menor duración'];
+
+  // Al regresar del detalle se actualizan el saldo y los favoritos
+  useFocusEffect(
+    useCallback(() => {
+      listarCategoriasActivas().then((lista) => setCategories(['Todos', ...lista.map((c) => c.nombre)]));
+      obtenerUsuario(usuario.id_usuario).then((u) => setSaldo(u.disponibles));
+      idsFavoritos(usuario.id_usuario).then(setFavoritos);
+    }, [])
+  );
+
+
+  // Se vuelve a consultar cada vez que cambia la búsqueda, la categoría o el orden
+  useEffect(() => {
+    explorarServicios(usuario.id_usuario, busqueda, categoria, orden).then(setServicios);
+  }, [busqueda, categoria, orden]);
+
+  const handleFavorito = async (idServicio) => {
+    await alternarFavorito(usuario.id_usuario, idServicio);
+    setFavoritos(await idsFavoritos(usuario.id_usuario));
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -23,65 +57,69 @@ export default function ExplorarCursosScreen() {
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Explorar Cursos"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <WalletCard hours="5.0" equivalence="1 hr = 1 crédito" />
+        <WalletCard hours={saldo.toFixed(1)} equivalence="1 hr = 1 crédito" />
 
         <View style={styles.searchContainer}>
-          <Text style={styles.searchIcon}>🔍</Text>
+          <Ionicons name="search" size={14} color="#4338CA" />
           <TextInput
             style={styles.searchInput}
             placeholder="Buscar curso, software, categoría..."
             placeholderTextColor="#9CA3AF"
+            value={busqueda}
+            onChangeText={setBusqueda}
           />
-          <TouchableOpacity style={styles.clearBtn} activeOpacity={0.6}>
-            <Text style={styles.clearIcon}>✕</Text>
-          </TouchableOpacity>
+          <Pressable style={styles.clearBtn} onPress={() => setBusqueda('')}>
+            <Ionicons name="close" size={12} color="#9CA3AF" />
+          </Pressable>
         </View>
 
-        <FilterPills options={categories} selected="Todos" />
+        <FilterPills options={categories} selected={categoria} onSelect={setCategoria} />
+        <FilterPills options={ordenes} selected={orden} onSelect={setOrden} />
 
         <View style={styles.promptBanner}>
           <Text style={styles.promptTitle}>¿No encuentras tu curso de interés?</Text>
           <Text style={styles.promptSubtitle}>
             Solicita un servicio según tu nivel y presupuesto
           </Text>
-          <TouchableOpacity style={styles.customRequestBtn} activeOpacity={0.8}>
+          <Pressable style={styles.customRequestBtn} onPress={() => router.push('/solicitar-clase')}>
             <Text style={styles.customRequestBtnText}>Solicitar a medida</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        <Text style={styles.sectionTitle}>Servicios Disponibles</Text>
+        <Text style={styles.sectionTitle}>Servicios Disponibles ({servicios.length})</Text>
 
-        <ServiceCard
-          authorName="Jimena Torres"
-          authorRole="Ing. Tecnologías de la Información"
-          rating="4.9"
-          reviewsCount="24 reseñas"
-          title="Aprende los Fundamentos de JavaScript"
-          description="Aprende a controlar el flujo de un programa y a utilizar JavaScript para crear comportamientos dinámicos en sitios web."
-          duration="1.5 Horas"
-          credits="1.5 créditos"
-          buttonText="Solicitar →"
-          isFavorite={false}
-        />
+        {servicios.length === 0 ? (
+          <Text style={styles.promptSubtitle}>No se encontraron servicios con esa búsqueda.</Text>
+        ) : null}
 
-        <ServiceCard
-          authorName="Verónica Sánchez"
-          authorRole="Certificada C1 Cambridge"
-          rating="4.9"
-          reviewsCount="24 reseñas"
-          title="Conversación en Inglés B2: Entrevistas Técnicas"
-          description="Curso de conversación B2 en tecnología para ganar fluidez y naturalidad en entornos profesionales globales."
-          duration="1.0 Hora"
-          credits="1.0 crédito"
-          buttonText="Solicitar →"
-          isFavorite={true}
+        <FlatList
+          data={servicios}
+          keyExtractor={(s) => s.id_servicio.toString()}
+          extraData={favoritos}
+          scrollEnabled={false}
+          renderItem={({ item: s }) => (
+            <ServiceCard
+              authorName={s.oferente}
+              authorRole={s.categoria}
+              rating={s.promedio ? String(s.promedio) : 'Nuevo'}
+              reviewsCount={`${s.total_resenas} reseñas`}
+              title={s.titulo}
+              description={s.descripcion}
+              duration={`${s.horas_disponibles} Horas`}
+              credits={`${s.horas_disponibles} créditos`}
+              buttonText="Ver detalle"
+              onActionPress={() => router.push({ pathname: '/detalle-servicio', params: { idServicio: s.id_servicio } })}
+              isFavorite={favoritos.includes(s.id_servicio)}
+              onFavoritePress={() => handleFavorito(s.id_servicio)}
+            />
+          )}
         />
       </ScrollView>
 
-      <BottomTabBar activeTab="home" />
     </SafeAreaView>
   );
 }

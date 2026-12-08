@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,140 +6,242 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import {
+  listarReportesUsuarios,
+  listarNormas,
+  guardarNorma,
+  resumenEstatus,
+  cambiarEstadoUsuario,
+  atenderReporte,
+} from '../services/adminService';
+import { router, useFocusEffect } from 'expo-router';
 
 export default function AdminNormasEstatusScreen() {
   const [selectedTab, setSelectedTab] = useState('reportes');
+  const [busqueda, setBusqueda] = useState('');
+  const [incidents, setIncidents] = useState([]);
+  const [normas, setNormas] = useState([]);
+  const [estatus, setEstatus] = useState([]);
+  const [formVisible, setFormVisible] = useState(false);
+  const [editandoId, setEditandoId] = useState(null);
+  const [titulo, setTitulo] = useState('');
+  const [descripcion, setDescripcion] = useState('');
+  const [mensaje, setMensaje] = useState('');
 
-  const incidents = [
-    {
-      id: '1',
-      name: 'Francisco López',
-      career: 'Usuario Comunitario',
-      badge: '3 Malas Reseñas',
-      badgeType: 'danger',
-      description: 'Usuario reportado por cobro indebido fuera de la plataforma y cancelación de última hora sin aviso previo.',
-    },
-    {
-      id: '2',
-      name: 'Jesús García',
-      career: 'Solicitante de Tiempo',
-      badge: '2 Reportes Activos',
-      badgeType: 'warning',
-      description: 'El usuario solicitó un servicio y no realizó el abono correspondiente acordado previamente en el tiempo fijado.',
-    },
-    {
-      id: '3',
-      name: 'Esteban Morales',
-      career: 'Prestador de Servicios',
-      badge: '1 Reporte por Incumplimiento',
-      badgeType: 'warning',
-      description: 'No asistió a la clase pactada en dos ocasiones consecutivas sin previo aviso al solicitante.',
-    },
-  ];
+  const cargar = async () => {
+    setIncidents(await listarReportesUsuarios(busqueda));
+    setNormas(await listarNormas());
+    setEstatus(await resumenEstatus());
+  };
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [busqueda])
+  );
+
+  const abrirFormulario = (norma) => {
+    setSelectedTab('todos');
+    setEditandoId(norma ? norma.id_norma : null);
+    setTitulo(norma ? norma.titulo : '');
+    setDescripcion(norma ? norma.descripcion : '');
+    setFormVisible(true);
+  };
+
+  const handleGuardarNorma = async () => {
+    try {
+      setMensaje(await guardarNorma(editandoId, titulo, descripcion));
+      setFormVisible(false);
+      cargar();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+  const handleSuspender = async (item) => {
+    try {
+      setMensaje(await cambiarEstadoUsuario(item.id_reportado, 'Suspendido', item.motivo));
+      await atenderReporte(item.id_reporte);
+      cargar();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+
+  const handleDescartar = async (item) => {
+    await atenderReporte(item.id_reporte);
+    setMensaje('Reporte revisado y descartado.');
+    cargar();
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <HeaderBar
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Normas y Estatus"
-        showBack={false}
+        showBack={true}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <Text style={styles.pageSubtitle}>
-          Auditoría de usuarios con reportes y malas reseñas
+          Normas de la comunidad, estatus del sistema y usuarios reportados
         </Text>
 
         <View style={styles.searchRow}>
           <View style={styles.searchBar}>
-            <Text style={styles.searchIcon}>🔍</Text>
+            <Ionicons name="search" size={13} color="#4338CA" />
             <TextInput
               style={styles.searchInput}
               placeholder="Buscar por usuario, reporte..."
               placeholderTextColor="#9CA3AF"
+              value={busqueda}
+              onChangeText={setBusqueda}
             />
           </View>
-          <TouchableOpacity style={styles.newBtn} activeOpacity={0.8}>
+          <Pressable style={styles.newBtn} onPress={() => abrirFormulario(null)}>
             <Text style={styles.newBtnText}>+ Nueva</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
         <View style={styles.tabsRow}>
-          <TouchableOpacity
+          <Pressable
             style={[styles.tab, selectedTab === 'todos' && styles.tabActive]}
             onPress={() => setSelectedTab('todos')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabText, selectedTab === 'todos' && styles.tabTextActive]}>
-              Todos (200)
+              Normas ({normas.length})
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.tab, selectedTab === 'activas' && styles.tabActive]}
             onPress={() => setSelectedTab('activas')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabText, selectedTab === 'activas' && styles.tabTextActive]}>
-              Activas
+              Estatus
             </Text>
-          </TouchableOpacity>
+          </Pressable>
 
-          <TouchableOpacity
+          <Pressable
             style={[styles.tab, selectedTab === 'reportes' && styles.tabActive]}
             onPress={() => setSelectedTab('reportes')}
-            activeOpacity={0.7}
           >
             <Text style={[styles.tabText, selectedTab === 'reportes' && styles.tabTextActive]}>
-              Con Reportes / Malas Reseñas
+              Con Reportes ({incidents.length})
             </Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        {incidents.map((item) => (
-          <View key={item.id} style={styles.incidentCard}>
-            <View style={styles.cardHeader}>
-              <View style={styles.avatarRow}>
-                <View style={styles.avatarCircle}>
-                  <Text style={styles.avatarIcon}>👤</Text>
-                </View>
-                <View>
-                  <Text style={styles.userName}>{item.name}</Text>
-                  <Text style={styles.userCareer}>{item.career}</Text>
-                </View>
-              </View>
+        {mensaje ? <Text style={styles.pageSubtitle}>{mensaje}</Text> : null}
 
-              <View style={styles.badgeDanger}>
-                <Text style={styles.badgeDangerText}>{item.badge}</Text>
-              </View>
-            </View>
-
-            <View style={styles.quoteBox}>
-              <Text style={styles.quoteText}>"{item.description}"</Text>
-            </View>
-
+        {selectedTab === 'todos' && formVisible ? (
+          <View style={styles.incidentCard}>
+            <Text style={styles.userName}>{editandoId ? 'Editar norma' : 'Nueva norma'}</Text>
+            <TextInput style={[styles.searchBar, styles.formInput]} placeholder="Título" placeholderTextColor="#9CA3AF" value={titulo} onChangeText={setTitulo} />
+            <TextInput style={[styles.searchBar, styles.formInput]} placeholder="Descripción" placeholderTextColor="#9CA3AF" value={descripcion} onChangeText={setDescripcion} multiline={true} />
             <View style={styles.actionsRow}>
-              <TouchableOpacity style={styles.suspendBtn} activeOpacity={0.8}>
-                <Text style={styles.suspendBtnText}>Suspender</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.approveBtn} activeOpacity={0.7}>
-                <Text style={styles.approveBtnText}>Aprobar</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.historyBtn} activeOpacity={0.7}>
-                <Text style={styles.historyBtnText}>Ver Historial</Text>
-              </TouchableOpacity>
+              <Pressable style={styles.approveBtn} onPress={() => setFormVisible(false)}>
+                <Text style={styles.approveBtnText}>Cancelar</Text>
+              </Pressable>
+              <Pressable style={styles.suspendBtn} onPress={handleGuardarNorma}>
+                <Text style={styles.suspendBtnText}>Guardar</Text>
+              </Pressable>
             </View>
           </View>
-        ))}
+        ) : null}
+
+        {selectedTab === 'todos'
+          ? <FlatList
+            data={normas}
+            keyExtractor={(n) => n.id_norma.toString()}
+            scrollEnabled={false}
+            renderItem={({ item: n }) => (
+                <View style={styles.incidentCard}>
+                  <Text style={styles.userName}>{n.titulo}</Text>
+                  <Text style={styles.userCareer}>Actualizada: {n.fecha_actualizacion}</Text>
+                  <View style={styles.quoteBox}>
+                    <Text style={styles.quoteText}>{n.descripcion}</Text>
+                  </View>
+                  <View style={styles.actionsRow}>
+                    <Pressable style={styles.historyBtn} onPress={() => abrirFormulario(n)}>
+                      <Text style={styles.historyBtnText}>Editar</Text>
+                    </Pressable>
+                  </View>
+                </View>
+            )}
+          />
+          : null}
+
+        {selectedTab === 'activas'
+          ? <FlatList
+            data={estatus}
+            keyExtractor={(grupo) => grupo.titulo}
+            scrollEnabled={false}
+            renderItem={({ item: grupo }) => (
+                <View style={styles.incidentCard}>
+                  <Text style={styles.userName}>{grupo.titulo}</Text>
+                  {grupo.estados.map((e) => (
+                    <Text key={e.estado} style={styles.userCareer}>
+                      {e.estado}: {e.total}
+                    </Text>
+                  ))}
+                </View>
+            )}
+          />
+          : null}
+
+        {selectedTab === 'reportes'
+          ? <FlatList
+            data={incidents}
+            keyExtractor={(item) => item.id_reporte.toString()}
+            scrollEnabled={false}
+            renderItem={({ item: item }) => (
+                <View style={styles.incidentCard}>
+                  <View style={styles.cardHeader}>
+                    <View style={styles.avatarRow}>
+                      <View style={styles.avatarCircle}>
+                        <Ionicons name="person" size={15} color="#4338CA" />
+                      </View>
+                      <View>
+                        <Text style={styles.userName}>{item.reportado}</Text>
+                        <Text style={styles.userCareer}>Reportado por {item.reportante} • {item.fecha}</Text>
+                      </View>
+                    </View>
+
+                    <View style={styles.badgeDanger}>
+                      <Text style={styles.badgeDangerText}>{item.estado_usuario}</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.quoteBox}>
+                    <Text style={styles.quoteText}>"{item.motivo}"</Text>
+                  </View>
+
+                  <View style={styles.actionsRow}>
+                    <Pressable style={styles.suspendBtn} onPress={() => handleSuspender(item)}>
+                      <Text style={styles.suspendBtnText}>Suspender</Text>
+                    </Pressable>
+
+                    <Pressable style={styles.approveBtn} onPress={() => handleDescartar(item)}>
+                      <Text style={styles.approveBtnText}>Descartar</Text>
+                    </Pressable>
+
+                    <Pressable style={styles.historyBtn} onPress={() => router.dismissTo('/usuarios')}>
+                      <Text style={styles.historyBtnText}>Ver Historial</Text>
+                    </Pressable>
+                  </View>
+                </View>
+            )}
+          />
+          : null}
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="reports" />
     </SafeAreaView>
   );
 }
@@ -326,5 +428,11 @@ const styles = StyleSheet.create({
     color: '#4338CA',
     fontSize: 10,
     fontWeight: '700',
+  },
+  formInput: {
+    marginTop: 8,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#111827',
   },
 });

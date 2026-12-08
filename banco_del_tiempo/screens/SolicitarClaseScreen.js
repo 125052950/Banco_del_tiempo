@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,15 +6,31 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import WalletCard from '../components/WalletCard';
 import PrimaryButton from '../components/PrimaryButton';
-import BottomTabBar from '../components/BottomTabBar';
+import FilterPills from '../components/FilterPills';
+import { obtenerUsuario } from '../services/usuarioService';
+import { listarCategoriasActivas, listarServiciosPorCategoria } from '../services/catalogoService';
+import { solicitarServicio } from '../services/intercambioService';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useSesion } from '../context/SesionContext';
 
 export default function SolicitarClaseScreen() {
+  const { usuario } = useSesion();
+  const params = useLocalSearchParams();
   const [selectedDuration, setSelectedDuration] = useState('1.0');
+  const [categorias, setCategorias] = useState([]);
+  const [categoria, setCategoria] = useState(params.categoria || '');
+  const [mostrarCategorias, setMostrarCategorias] = useState(false);
+  const [servicios, setServicios] = useState([]);
+  // Los parámetros de la ruta llegan como texto, por eso se convierte a número
+  const [idServicio, setIdServicio] = useState(params.idServicio ? Number(params.idServicio) : null);
+  const [saldo, setSaldo] = useState(0);
+  const [mensaje, setMensaje] = useState('');
 
   const durationOptions = [
     { id: '1.0', label: '1.0 hr', cost: '1 crédito' },
@@ -22,20 +38,46 @@ export default function SolicitarClaseScreen() {
     { id: '2.0', label: '2.0 hrs', cost: '2 créditos' },
   ];
 
+  useEffect(() => {
+    listarCategoriasActivas().then((lista) => setCategorias(lista.map((c) => c.nombre)));
+    obtenerUsuario(usuario.id_usuario).then((u) => setSaldo(u.disponibles));
+  }, []);
+
+  // Al elegir categoría se cargan los servicios disponibles de esa categoría
+  useEffect(() => {
+    if (categoria) {
+      listarServiciosPorCategoria(usuario.id_usuario, categoria).then(setServicios);
+    }
+  }, [categoria]);
+
+  const nombreServicio = (s) => `${s.titulo} • ${s.oferente} (${s.horas_disponibles} hrs)`;
+  const seleccionado = servicios.find((s) => s.id_servicio === idServicio);
+
+  const handleSolicitar = async () => {
+    try {
+      setMensaje(await solicitarServicio(usuario.id_usuario, idServicio, parseFloat(selectedDuration)));
+      setSaldo((await obtenerUsuario(usuario.id_usuario)).disponibles);
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <HeaderBar
         title="BANCO DE TIEMPO Y TALENTO"
         subtitle="Solicitar Clase"
         showBack={true}
+        onBackPress={() => router.back()}
       />
 
       <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <WalletCard hours="5.0" equivalence="1 hr = 1 crédito" />
+        <WalletCard hours={saldo.toFixed(1)} equivalence="1 hr = 1 crédito" />
 
         <View style={styles.heroBox}>
           <View style={styles.heroHeader}>
-            <Text style={styles.heroIcon}>✨</Text>
+            <Ionicons name="sparkles-outline" size={14} color="#4338CA" />
             <Text style={styles.heroTitle}>Encuentra tu curso ideal</Text>
           </View>
           <Text style={styles.heroDesc}>
@@ -45,25 +87,42 @@ export default function SolicitarClaseScreen() {
 
         <View style={styles.fieldContainer}>
           <Text style={styles.label}>CATEGORÍA</Text>
-          <TouchableOpacity style={styles.dropdownSelector} activeOpacity={0.7}>
-            <Text style={styles.dropdownPlaceholder}>Selecciona la especialidad</Text>
-            <Text style={styles.chevronIcon}>⌄</Text>
-          </TouchableOpacity>
+          <Pressable style={styles.dropdownSelector} onPress={() => setMostrarCategorias(!mostrarCategorias)}>
+            <Text style={styles.dropdownPlaceholder}>{categoria || 'Selecciona la especialidad'}</Text>
+            <Ionicons name="chevron-down" size={16} color="#6B7280" />
+          </Pressable>
+          {mostrarCategorias ? (
+            <FilterPills
+              options={categorias}
+              selected={categoria}
+              onSelect={(c) => {
+                setCategoria(c);
+                setIdServicio(null);
+                setMostrarCategorias(false);
+              }}
+            />
+          ) : null}
         </View>
 
         <View style={styles.fieldContainer}>
-          <Text style={styles.label}>NOMBRE DEL SERVICIO</Text>
-          <TextInput
-            style={styles.textInput}
-            placeholder="Ej. Introducción a Python, Modelado 3D, etc."
-            placeholderTextColor="#9CA3AF"
-          />
+          <Text style={styles.label}>SERVICIO</Text>
+          {servicios.length === 0 ? (
+            <Text style={styles.noticeText}>
+              {categoria ? 'No hay servicios disponibles en esta categoría.' : 'Primero elige una categoría.'}
+            </Text>
+          ) : (
+            <FilterPills
+              options={servicios.map(nombreServicio)}
+              selected={seleccionado ? nombreServicio(seleccionado) : ''}
+              onSelect={(texto) => setIdServicio(servicios.find((s) => nombreServicio(s) === texto).id_servicio)}
+            />
+          )}
         </View>
 
         <View style={styles.fieldContainer}>
           <View style={styles.durationHeaderRow}>
             <View style={styles.durationTitleRow}>
-              <Text style={styles.clockIcon}>🕒</Text>
+              <Ionicons name="time-outline" size={12} color="#4338CA" />
               <Text style={styles.label}>DURACIÓN ESTIMADA</Text>
             </View>
             <Text style={styles.costIndicator}>
@@ -75,11 +134,10 @@ export default function SolicitarClaseScreen() {
             {durationOptions.map((opt) => {
               const isSelected = selectedDuration === opt.id;
               return (
-                <TouchableOpacity
+                <Pressable
                   key={opt.id}
                   style={[styles.durationCard, isSelected && styles.durationCardActive]}
                   onPress={() => setSelectedDuration(opt.id)}
-                  activeOpacity={0.7}
                 >
                   <Text style={[styles.durationLabel, isSelected && styles.durationLabelActive]}>
                     {opt.label}
@@ -87,7 +145,7 @@ export default function SolicitarClaseScreen() {
                   <Text style={[styles.durationCost, isSelected && styles.durationCostActive]}>
                     {opt.cost}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               );
             })}
           </View>
@@ -100,20 +158,21 @@ export default function SolicitarClaseScreen() {
           </Text>
         </View>
 
+        {mensaje ? <Text style={styles.noticeTitle}>{mensaje}</Text> : null}
+
         <PrimaryButton
           title="Generar Solicitud"
-          icon="→"
+          icon="arrow-forward"
           variant="primary"
           style={styles.submitBtn}
-          onPress={() => {}}
+          onPress={handleSolicitar}
         />
 
-        <TouchableOpacity style={styles.draftBtn} activeOpacity={0.7}>
-          <Text style={styles.draftBtnText}>Cancelar y Guardar Borrador</Text>
-        </TouchableOpacity>
+        <Pressable style={styles.draftBtn} onPress={() => router.back()}>
+          <Text style={styles.draftBtnText}>Cancelar</Text>
+        </Pressable>
       </ScrollView>
 
-      <BottomTabBar activeTab="home" />
     </SafeAreaView>
   );
 }

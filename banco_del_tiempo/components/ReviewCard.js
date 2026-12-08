@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View, Text } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function ReviewCard({
   authorName = 'Valentina Gómez',
@@ -13,7 +14,7 @@ export default function ReviewCard({
       <View style={styles.headerRow}>
         <View style={styles.authorRow}>
           <View style={styles.avatar}>
-            <Text style={styles.avatarText}>👤</Text>
+            <Ionicons name="person" size={14} color="#4338CA" />
           </View>
           <View>
             <Text style={styles.authorName}>{authorName}</Text>
@@ -23,12 +24,11 @@ export default function ReviewCard({
 
         <View style={styles.starsRow}>
           {Array.from({ length: 5 }).map((_, i) => (
-            <Text
+            <Ionicons
               key={i}
+              name="star"
               style={[styles.star, i < rating ? styles.filledStar : styles.emptyStar]}
-            >
-              ★
-            </Text>
+            />
           ))}
         </View>
       </View>
@@ -103,4 +103,4 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     lineHeight: 15,
   },
-});
+});

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   StyleSheet,
   View,
@@ -6,41 +6,63 @@ import {
   SafeAreaView,
   ScrollView,
   TextInput,
-  TouchableOpacity,
+  Pressable,
+  FlatList,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import HeaderBar from '../components/HeaderBar';
 import FilterPills from '../components/FilterPills';
-import AdminBottomTabBar from '../components/AdminBottomTabBar';
+import { listarCategoriasAdmin, guardarCategoria, cambiarEstadoCategoria, eliminarCategoria } from '../services/adminService';
+import { useFocusEffect } from 'expo-router';
+import ConfirmarModal from '../components/ConfirmarModal';
 
 export default function AdminCategoriasScreen() {
-  const categoryFilters = ['Todas (20)', 'Activas', 'Con alta demanda'];
+  const [categoriesData, setCategoriesData] = useState([]);
+  const [busqueda, setBusqueda] = useState('');
+  const [filtro, setFiltro] = useState('Todas');
+  const [formVisible, setFormVisible] = useState(false);
+  const [editandoId, setEditandoId] = useState(null);
+  const [nombre, setNombre] = useState('');
+  const [descripcion, setDescripcion] = useState('');
+  const [mensaje, setMensaje] = useState('');
+  const [porEliminar, setPorEliminar] = useState(null);
 
-  const categoriesData = [
-    {
-      id: '1',
-      name: 'Software',
-      tag: 'Alta Demanda',
-      servicesCount: '28 servicios',
-      usersCount: '10 usuarios',
-      skills: ['Fundamentos JavaScript', 'Python', 'Bases de Datos', 'HTML & CSS'],
-    },
-    {
-      id: '2',
-      name: 'Idiomas',
-      tag: 'Alta Demanda',
-      servicesCount: '25 servicios',
-      usersCount: '18 usuarios',
-      skills: ['Inglés Conversacional', 'Francés B1', 'Alemán A2'],
-    },
-    {
-      id: '3',
-      name: 'Biología & Ciencias',
-      tag: 'Media',
-      servicesCount: '12 servicios',
-      usersCount: '8 usuarios',
-      skills: ['Genética Básica', 'Bioquímica', 'Microbiología'],
-    },
-  ];
+  const cargar = async () => setCategoriesData(await listarCategoriasAdmin(busqueda));
+
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [busqueda])
+  );
+
+  const categoryFilters = ['Todas', 'Activas', 'Inactivas'];
+  const lista = categoriesData.filter(
+    (c) => filtro === 'Todas' || (filtro === 'Activas' ? c.estado === 'Activa' : c.estado !== 'Activa')
+  );
+
+  const abrirFormulario = (cat) => {
+    setEditandoId(cat ? cat.id_categoria : null);
+    setNombre(cat ? cat.nombre : '');
+    setDescripcion(cat ? cat.descripcion || '' : '');
+    setFormVisible(true);
+  };
+
+  const ejecutar = async (accion) => {
+    try {
+      setMensaje(await accion());
+      setFormVisible(false);
+      cargar();
+    } catch (error) {
+      setMensaje(error.message);
+    }
+  };
+
+  // Se llama desde el modal de confirmación
+  const confirmarEliminar = () => {
+    const id = porEliminar.id_categoria;
+    setPorEliminar(null);
+    ejecutar(() => eliminarCategoria(id));
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -57,88 +79,127 @@ export default function AdminCategoriasScreen() {
 
         <View style={styles.summaryBanner}>
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>📁</Text>
-            <Text style={styles.summaryValue}>8</Text>
+            <Ionicons name="folder-outline" size={13} color="#4338CA" />
+            <Text style={styles.summaryValue}>{categoriesData.filter((c) => c.estado === 'Activa').length}</Text>
             <Text style={styles.summaryLabel}>Categorías Activas</Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>✨</Text>
-            <Text style={styles.summaryValue}>118</Text>
+            <Ionicons name="sparkles-outline" size={13} color="#4338CA" />
+            <Text style={styles.summaryValue}>{categoriesData.reduce((t, c) => t + c.servicios, 0)}</Text>
             <Text style={styles.summaryLabel}>Servicios Asociados</Text>
           </View>
           <View style={styles.summaryDivider} />
           <View style={styles.summaryItem}>
-            <Text style={styles.summaryIcon}>👥</Text>
-            <Text style={styles.summaryValue}>130</Text>
-            <Text style={styles.summaryLabel}>Usuarios Activos</Text>
+            <Ionicons name="extension-puzzle-outline" size={13} color="#4338CA" />
+            <Text style={styles.summaryValue}>{categoriesData.reduce((t, c) => t + c.habilidades, 0)}</Text>
+            <Text style={styles.summaryLabel}>Habilidades</Text>
           </View>
         </View>
 
         <View style={styles.searchRow}>
           <View style={styles.searchBar}>
-            <Text style={styles.searchIcon}>🔍</Text>
+            <Ionicons name="search" size={13} color="#4338CA" />
             <TextInput
               style={styles.searchInput}
               placeholder="Buscar categoría..."
               placeholderTextColor="#9CA3AF"
+              value={busqueda}
+              onChangeText={setBusqueda}
             />
           </View>
-          <TouchableOpacity style={styles.newCategoryBtn} activeOpacity={0.8}>
+          <Pressable style={styles.newCategoryBtn} onPress={() => abrirFormulario(null)}>
             <Text style={styles.newCategoryBtnText}>+ Nueva</Text>
-          </TouchableOpacity>
+          </Pressable>
         </View>
 
-        <FilterPills options={categoryFilters} selected="Todas (20)" />
-
-        {categoriesData.map((cat) => (
-          <View key={cat.id} style={styles.categoryCard}>
-            <View style={styles.cardHeader}>
-              <View style={styles.cardHeaderLeft}>
-                <View style={styles.folderIconCircle}>
-                  <Text style={styles.folderIcon}>📁</Text>
-                </View>
-                <Text style={styles.categoryName}>{cat.name}</Text>
-              </View>
-              <View style={styles.highDemandBadge}>
-                <Text style={styles.highDemandText}>{cat.tag}</Text>
-              </View>
-            </View>
-
-            <View style={styles.statsRow}>
-              <View style={styles.statChip}>
-                <Text style={styles.statChipNumber}>{cat.servicesCount}</Text>
-                <Text style={styles.statChipLabel}>Publicados</Text>
-              </View>
-              <View style={styles.statChip}>
-                <Text style={styles.statChipNumber}>{cat.usersCount}</Text>
-                <Text style={styles.statChipLabel}>Activos</Text>
-              </View>
-            </View>
-
-            <Text style={styles.skillsTitle}>SERVICIOS ACTIVOS</Text>
-            <View style={styles.skillsTagRow}>
-              {cat.skills.map((skill, i) => (
-                <View key={i} style={styles.skillPill}>
-                  <Text style={styles.skillPillText}>{skill}</Text>
-                </View>
-              ))}
-            </View>
-
+        {formVisible ? (
+          <View style={styles.categoryCard}>
+            <Text style={styles.categoryName}>{editandoId ? 'Editar categoría' : 'Nueva categoría'}</Text>
+            <TextInput style={[styles.searchBar, styles.formInput]} placeholder="Nombre" placeholderTextColor="#9CA3AF" value={nombre} onChangeText={setNombre} />
+            <TextInput style={[styles.searchBar, styles.formInput]} placeholder="Descripción" placeholderTextColor="#9CA3AF" value={descripcion} onChangeText={setDescripcion} />
             <View style={styles.actionsRow}>
-              <TouchableOpacity style={styles.editBtn} activeOpacity={0.7}>
-                <Text style={styles.editBtnText}>Editar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.associateBtn} activeOpacity={0.8}>
-                <Text style={styles.associateBtnText}>Asociar Servicio</Text>
-              </TouchableOpacity>
+              <Pressable style={styles.editBtn} onPress={() => setFormVisible(false)}>
+                <Text style={styles.editBtnText}>Cancelar</Text>
+              </Pressable>
+              <Pressable style={styles.associateBtn} onPress={() => ejecutar(() => guardarCategoria(editandoId, nombre, descripcion))}>
+                <Text style={styles.associateBtnText}>Guardar</Text>
+              </Pressable>
             </View>
           </View>
-        ))}
+        ) : null}
+
+        {mensaje ? <Text style={styles.pageSubtitle}>{mensaje}</Text> : null}
+
+        <FilterPills options={categoryFilters} selected={filtro} onSelect={setFiltro} />
+
+        <FlatList
+          data={lista}
+          keyExtractor={(cat) => cat.id_categoria.toString()}
+          scrollEnabled={false}
+          renderItem={({ item: cat }) => (
+            <View style={styles.categoryCard}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardHeaderLeft}>
+                  <View style={styles.folderIconCircle}>
+                    <Ionicons name="folder-outline" size={14} color="#4338CA" />
+                  </View>
+                  <Text style={styles.categoryName}>{cat.nombre}</Text>
+                </View>
+                <View style={styles.highDemandBadge}>
+                  <Text style={styles.highDemandText}>{cat.estado}</Text>
+                </View>
+              </View>
+
+              <View style={styles.statsRow}>
+                <View style={styles.statChip}>
+                  <Text style={styles.statChipNumber}>{cat.servicios} servicios</Text>
+                  <Text style={styles.statChipLabel}>Publicados</Text>
+                </View>
+                <View style={styles.statChip}>
+                  <Text style={styles.statChipNumber}>{cat.habilidades} habilidades</Text>
+                  <Text style={styles.statChipLabel}>{cat.usuarios} usuarios</Text>
+                </View>
+              </View>
+
+              <Text style={styles.skillsTitle}>SERVICIOS ACTIVOS</Text>
+              <View style={styles.skillsTagRow}>
+                {cat.titulos.map((skill, i) => (
+                  <View key={i} style={styles.skillPill}>
+                    <Text style={styles.skillPillText}>{skill}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.actionsRow}>
+                <Pressable style={styles.editBtn} onPress={() => abrirFormulario(cat)}>
+                  <Text style={styles.editBtnText}>Editar</Text>
+                </Pressable>
+                <Pressable style={styles.editBtn} onPress={() => setPorEliminar(cat)}
+  >
+                  <Text style={styles.editBtnText}>Eliminar</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.associateBtn}
+                  onPress={() => ejecutar(() => cambiarEstadoCategoria(cat.id_categoria, cat.estado === 'Activa' ? 'Inactiva' : 'Activa'))}
+                >
+                  <Text style={styles.associateBtnText}>{cat.estado === 'Activa' ? 'Desactivar' : 'Activar'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        />
       </ScrollView>
 
-      <AdminBottomTabBar activeTab="categories" />
+      <ConfirmarModal
+        visible={porEliminar !== null}
+        titulo="Confirmar eliminación"
+        texto={`¿Seguro que deseas eliminar la categoría ${porEliminar ? porEliminar.nombre : ''}?`}
+        onCancelar={() => setPorEliminar(null)}
+        onConfirmar={confirmarEliminar}
+      />
     </SafeAreaView>
+
   );
 }
 
@@ -350,5 +411,11 @@ const styles = StyleSheet.create({
     fontSize: 10.5,
     fontWeight: '700',
     color: '#FFFFFF',
+  },
+  formInput: {
+    marginTop: 8,
+    paddingVertical: 8,
+    fontSize: 12,
+    color: '#111827',
   },
 });
